@@ -1,6 +1,6 @@
 [versions]
 budstikka-kontrakt = "0.7.0"
-datafaker = "2.7.0"
+datafaker = "3.0.0"
 exposed = "1.6.1"
 flyway = "13.13.0"
 hikaricp = "7.1.0"
