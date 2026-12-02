@@ -274,11 +274,13 @@ jobs:
             echo "CI-instruksen for $PUSHED_SHA er allerede gitt."
             exit 0
           fi
-          if [ "$(gh pr view "$NUMBER" --repo "$REPO" --json isDraft --jq .isDraft)" = "true" ]; then
-            start_ci="PR-en er en draft. Les diffen. Trykk deretter **Ready for review** for å starte CI."
-          else
-            start_ci="Les diffen. Har CI ikke kjørt på denne commiten, lukk PR-en og åpne den igjen for å starte CI."
-          fi
+          # En feil i oppslaget stopper steget, så en ny kjøring kan gi riktig instruks.
+          is_draft=$(gh pr view "$NUMBER" --repo "$REPO" --json isDraft --jq .isDraft)
+          case "$is_draft" in
+            true) start_ci="PR-en er en draft. Les diffen. Trykk deretter **Ready for review** for å starte CI." ;;
+            false) start_ci="Les diffen. Har CI ikke kjørt på denne commiten, lukk PR-en og åpne den igjen for å starte CI." ;;
+            *) echo "::error::Ukjent draft-status: $is_draft"; exit 1 ;;
+          esac
           gh pr comment "$NUMBER" --repo "$REPO" --body-file - <<EOF
           $MARKER
           Copilot har pushet commit $PUSHED_SHA til denne PR-en.
