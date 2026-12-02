@@ -1,7 +1,7 @@
 
 val dataFakerVersion = "2.7.0"
 val budstikkaContractVersion = "0.7.0"
-val exposedVersion = "1.5.0"
+val exposedVersion = "1.6.1"
 val flywayVersion = "13.13.0"
 val hikariVersion = "7.1.0"
 val kafkaVersion = "4.3.1"
