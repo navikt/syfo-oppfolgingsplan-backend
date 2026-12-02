@@ -36,6 +36,36 @@ on:
         WORKFLOW_FILE: dependabot-copilot-fix.lock.yml
       run: |
         set -euo pipefail
+        # Samme nøkkel som updateKey i automerge v2: navn@versjon fra den siste
+        # updated-dependencies-blokken i Dependabots commit-melding, sortert.
+        # Tom streng når blokken mangler eller ikke kan leses.
+        update_key='
+          def scalar:
+            gsub("^\\s+|\\s+$"; "")
+            | if length >= 2 and ((startswith("\"") and endswith("\"")) or (startswith("\u0027") and endswith("\u0027")))
+              then .[1:-1] else . end
+            | if test("^(null|Null|NULL|~)?$") or test("^\\s*$") then null else . end;
+          (.commit.message | split("\n---\nupdated-dependencies:\n")) as $parts
+          | if ($parts | length) < 2 then "" else
+              ([$parts[-1] | capture("^(?<block>[\\s\\S]*?)\\n\\.\\.\\.(\\n|$)")] | .[0].block // null) as $block
+              | if $block == null then "" else
+                  ($block | split("\n") | map(select(test("^\\s*$") | not))) as $lines
+                  | if any($lines[]; test("^(- |  )[a-z-]+:") | not) then "" else
+                      reduce $lines[] as $line ([];
+                        ($line | capture("^(?<indent>- |  )(?<key>[a-z-]+):(?<value>.*)$")) as $entry
+                        | (if $entry.indent == "- " then . + [{}] else . end)
+                        | if length == 0 then .
+                          elif $entry.key == "dependency-name" then .[-1].name = ($entry.value | scalar)
+                          elif $entry.key == "dependency-version" then .[-1].version = ($entry.value | scalar)
+                          else . end)
+                      | if length == 0 or any(.[]; .name == null or .version == null) then ""
+                        else map("\(.name)@\(.version)") | sort | join("\n") end
+                    end
+                end
+            end'
+        # Konklusjonen Copilot skriver etter dependency-updates.instructions.md.
+        verdict='[.[] | capture("\\*\\*Copilot-fix:\\*\\*\\s*`?(?<value>needed|none|unknown)\\b"; "g").value] | last // ""'
+
         if [ -n "$REQUESTED" ]; then
           case "$REQUESTED" in *[!0-9]*) echo "::error::pr-number må være et tall"; exit 1;; esac
           candidates="$REQUESTED"
@@ -60,37 +90,62 @@ on:
               --jq '.[] | select(.author.login != "dependabot[bot]") | .sha' | wc -l | tr -d ' ')
             [ "$others" -eq 0 ] || reason="har commits fra andre enn Dependabot"
           fi
+          trigger=""
           if [ -z "$reason" ]; then
-            # Samme regel som automerge v2: Copilot har reviewet denne oppdateringen,
-            # enten på head eller på en tidligere Dependabot-commit med samme melding
-            # (en rebase av samme oppdatering).
-            reviewed=$(gh api --paginate "repos/$REPO/pulls/$number/reviews?per_page=100" \
-              --jq '.[] | select(.user.login == "copilot-pull-request-reviewer[bot]" and .commit_id != null) | .commit_id' | sort -u)
-            head_message=$(gh api "repos/$REPO/commits/$head_sha" --jq .commit.message)
-            reason="er ikke overlatt til et menneske av automerge v2 (ingen Copilot-review av denne oppdateringen)"
-            for sha in $reviewed; do
-              if [ "$sha" = "$head_sha" ]; then reason=""; break; fi
-              commit=$(gh api "repos/$REPO/commits/$sha" 2>/dev/null) || continue
-              if [ "$(jq -r '.author.login // ""' <<<"$commit")" = "dependabot[bot]" ] \
-                && [ "$(jq -r .commit.message <<<"$commit")" = "$head_message" ]; then
-                reason=""; break
+            failed=$(gh api --paginate "repos/$REPO/commits/$head_sha/check-runs?per_page=100" \
+              --jq '.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure") | .name' \
+              | wc -l | tr -d ' ')
+            [ "$failed" -eq 0 ] || trigger="CI feilet på head-commiten"
+          fi
+          if [ -z "$reason" ] && [ -z "$trigger" ]; then
+            # Bare Copilot-reviews av samme oppdatering teller: på head, eller på en
+            # tidligere Dependabot-commit med samme oppdatering (en rebase), som i v2.
+            head_key=$(gh api "repos/$REPO/commits/$head_sha" | jq -r "$update_key")
+            reviews=$(gh api --paginate "repos/$REPO/pulls/$number/reviews?per_page=100" \
+              --jq '.[] | select(.user.login == "copilot-pull-request-reviewer[bot]" and .commit_id != null) | "\(.id) \(.commit_id)"')
+            same=""
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              if [ "$sha" != "$head_sha" ]; then
+                [ -n "$head_key" ] || continue
+                commit=$(gh api "repos/$REPO/commits/$sha" 2>/dev/null) || continue
+                [ "$(jq -r '.author.login // ""' <<<"$commit")" = "dependabot[bot]" ] || continue
+                [ "$(jq -r "$update_key" <<<"$commit")" = "$head_key" ] || continue
               fi
-            done
+              same="$same $id"
+            done <<<"$reviews"
+            value=""
+            if [ -n "$same" ]; then
+              ids=$(printf '%s\n' $same | jq -R 'tonumber' | jq -s -c .)
+              # Reviewteksten og inline-kommentarene til den nyeste reviewen av oppdateringen.
+              latest=$(jq -n -c "$ids | max")
+              texts=$( {
+                gh api --paginate "repos/$REPO/pulls/$number/reviews?per_page=100" --jq ".[] | select(.id == $latest) | .body // \"\""  | jq -R -s .
+                gh api --paginate "repos/$REPO/pulls/$number/comments?per_page=100" --jq ".[] | select(.pull_request_review_id == $latest) | .body" | jq -R -s .
+              } | jq -s -c .)
+              value=$(jq -r "$verdict" <<<"$texts")
+            fi
+            case "$value" in
+              needed) trigger="Copilot-reviewen sier at noe bør rettes" ;;
+              "") reason="har ingen Copilot-konklusjon for denne oppdateringen, og CI er ikke rød" ;;
+              *) reason="Copilot-reviewen konkluderer med «$value», og CI er ikke rød" ;;
+            esac
           fi
           if [ -n "$reason" ]; then
             echo "PR #$number hoppes over: $reason."
             continue
           fi
           if [ -z "$REQUESTED" ]; then
-            echo "PR #$number kvalifiserer. Starter workflowen for den."
+            echo "PR #$number kvalifiserer ($trigger). Starter workflowen for den."
             gh workflow run "$WORKFLOW_FILE" --repo "$REPO" --ref "$DEFAULT_BRANCH" -f pr-number="$number"
             exit 0
           fi
-          echo "PR #$number kvalifiserer på commit $head_sha."
+          echo "PR #$number kvalifiserer på commit $head_sha ($trigger)."
           {
             echo "pr_number=$number"
             echo "head_ref=$(jq -r .head.ref <<<"$pull")"
             echo "head_sha=$head_sha"
+            echo "trigger=$trigger"
           } >> "$GITHUB_OUTPUT"
           exit 0
         done
@@ -102,11 +157,14 @@ jobs:
       pr_number: ${{ steps.select.outputs.pr_number }}
       head_ref: ${{ steps.select.outputs.head_ref }}
       head_sha: ${{ steps.select.outputs.head_sha }}
+      trigger: ${{ steps.select.outputs.trigger }}
   agent:
     needs: [pre_activation, activation]
   # safe_outputs bruker !cancelled() og må derfor kreve suksess eksplisitt.
+  # En ny kjøring av feilede jobber gjenbruker et gammelt head_guard-resultat,
+  # så bare første forsøk får pushe.
   safe_outputs:
-    if: needs.head_guard.result == 'success'
+    if: needs.head_guard.result == 'success' && github.run_attempt == '1'
   # Stopper pushen hvis PR-en har fått en ny commit etter at agenten startet.
   head_guard:
     needs: [pre_activation, activation, agent, detection]
@@ -139,7 +197,14 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - name: Sett etikett og gi CI-instruks
+      - name: Sett etiketten copilot-fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.inputs.pr-number }}
+        run: gh pr edit "$NUMBER" --repo "$REPO" --add-label copilot-fix
+      - name: Gi CI-instruks
+        if: ${{ !cancelled() && needs.safe_outputs.outputs.push_commit_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -147,16 +212,13 @@ jobs:
           PUSHED_SHA: ${{ needs.safe_outputs.outputs.push_commit_sha }}
         run: |
           set -euo pipefail
-          gh pr edit "$NUMBER" --repo "$REPO" --add-label copilot-fix
-          if [ -n "$PUSHED_SHA" ]; then
-            gh pr comment "$NUMBER" --repo "$REPO" --body-file - <<EOF
+          gh pr comment "$NUMBER" --repo "$REPO" --body-file - <<EOF
           Copilot har pushet commit $PUSHED_SHA til denne PR-en.
 
           CI starter ikke automatisk etter denne endringen. Les diffen. Lukk deretter PR-en og åpne den igjen for å starte CI. Automerge slår ikke sammen PR-en etter denne endringen. Et menneske må godkjenne den.
           EOF
-          fi
 
-if: github.event_name == 'workflow_dispatch' && needs.pre_activation.outputs.pr_number != ''
+if: github.event_name == 'workflow_dispatch' && github.run_attempt == '1' && needs.pre_activation.outputs.pr_number != ''
 
 concurrency:
   group: dependabot-copilot-fix
@@ -225,6 +287,11 @@ safe-outputs:
   report-incomplete: false
   report-failure-as-issue: false
   report-failed-jobs: false
+  threat-detection:
+    # Et funn eller en feil i deteksjonen stopper pushen.
+    continue-on-error: false
+    report-as-issue: false
+    max-ai-credits: 200
   push-to-pull-request-branch:
     target: ${{ github.event.inputs.pr-number }}
     max: 1
@@ -243,9 +310,10 @@ safe-outputs:
 # Rett Dependabot-PR #${{ github.event.inputs.pr-number }}
 
 Du er utvikler i team eSyfo. Dependabot-PR #${{ github.event.inputs.pr-number }}
-i `${{ github.repository }}` oppdaterer en avhengighet som automerge v2 ikke slår
-sammen automatisk, for eksempel en major-versjon. Copilot har reviewet PR-en.
-Oppgaven din er å få koden og testene til å virke med den nye versjonen.
+i `${{ github.repository }}` oppdaterer en avhengighet. Workflowen valgte den
+fordi: ${{ needs.pre_activation.outputs.trigger }}. Oppgaven din er å rette det
+Copilot-reviewen sier må eller bør endres, og å få koden og testene til å virke
+med den nye versjonen.
 
 ## Sikkerhet
 
@@ -261,20 +329,26 @@ Oppgaven din er å få koden og testene til å virke med den nye versjonen.
 
 ## Fremgangsmåte
 
-1. Les PR-en med `pull_request_read`: beskrivelse, endrede filer og Copilots
-   review-kommentarer.
+1. Les PR-en med `pull_request_read`: beskrivelse, endrede filer, Copilots
+   review-kommentarer og eventuelle feilede checks. Punktene under
+   **Must change** og **Should change** i Copilots review er oppgavelisten din.
+   Kontroller hvert punkt mot release notes og koden før du endrer noe.
 2. PR-branchen `${{ needs.pre_activation.outputs.head_ref }}` er allerede
    sjekket ut. Bli på den. Rettelsen må committes oppå den.
 3. Les release notes og migreringsguiden for den nye versjonen. Bruk `curl` mot
    GitHub, for eksempel `https://api.github.com/repos/<eier>/<repo>/releases`.
    Nettverket er begrenset til GitHub og pakkeregistrene.
-4. Kjør `./gradlew build`, slik `.github/copilot-instructions.md` krever.
+4. Kjør `./gradlew build` før du endrer noe, slik at du ser utgangspunktet.
    Testcontainers krever Docker. Feiler tester fordi Docker mangler, kjør
-   `./gradlew ktlintCheck compileKotlin compileTestKotlin` og si tydelig i
-   kommentaren at `./gradlew build` ikke kunne fullføres, og hvorfor.
-5. Rett feilene du finner. Følg kodestilen i repoet og
-   `.github/copilot-instructions.md`.
-6. Commit rettelsene på PR-branchen med en kort melding på norsk.
+   `./gradlew ktlintCheck compileKotlin compileTestKotlin` i stedet.
+5. Rett punktene fra Copilots review og feilene du finner. Følg kodestilen i
+   repoet og `.github/copilot-instructions.md`. Et punkt som krever endring
+   utenfor `src/`, beskriver du i kommentaren i stedet.
+6. Kjør de samme sjekkene på nytt på den endelige koden, slik
+   `.github/copilot-instructions.md` krever. Push bare hvis de er grønne. Kunne
+   du ikke fullføre `./gradlew build`, skriv tydelig i kommentaren hvorfor og
+   hva du kjørte i stedet. Commit rettelsene på PR-branchen med en kort melding
+   på norsk.
 7. Kall `push_to_pull_request_branch` med `pull_request_number`
    ${{ github.event.inputs.pr-number }}, men bare hvis du har endret
    noe som trengs.
@@ -286,7 +360,8 @@ Oppgaven din er å få koden og testene til å virke med den nye versjonen.
 Kommentaren skal ha disse delene:
 
 - **Hva som endret seg i avhengigheten**, med lenke til release notes.
-- **Hva du endret**, eller hvorfor ingen endring trengs.
+- **Hva du endret** for hvert punkt i Copilots review, eller hvorfor punktet
+  ikke trengte en endring.
 - **Hva du har kjørt**, og hva du ikke kunne kjøre, for eksempel tester som
   krever Docker.
 - **Usikkerhet** som reviewer bør se nærmere på.
