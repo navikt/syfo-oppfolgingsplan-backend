@@ -37,6 +37,7 @@ on:
         WORKFLOW_FILE: dependabot-copilot-fix.lock.yml
       run: |
         set -euo pipefail
+        api_error=$(mktemp)
         # Samme nøkkel som updateKey i automerge v2: navn@versjon fra den siste
         # updated-dependencies-blokken i Dependabots commit-melding, sortert.
         # Tom streng når blokken mangler eller ikke kan leses.
@@ -69,19 +70,28 @@ on:
                     end
                 end
             end'
-        # Konklusjonen er siste ikke-tomme linje utenfor kodeblokker i hver tekst,
-        # slik malen i dependency-updates.instructions.md avslutter sammendraget.
-        # Ulike verdier i samme review gir "conflicting".
+        # Konklusjonen står sist i Copilots sammendrag, se malen i
+        # dependency-updates.instructions.md. Ulike verdier gir "conflicting".
         verdict='
+          # Siste ikke-tomme linje utenfor kodeblokker. En blokk lukkes bare av samme
+          # tegn med minst like mange tegn, slik CommonMark krever.
           def conclusion:
             split("\n") | map(sub("\r$"; ""))
-            | reduce .[] as $line ({fenced: false, lines: []};
-                if ($line | test("^[ \\t]*(```|~~~)")) then .fenced = (.fenced | not)
-                elif .fenced then .
-                else .lines += [$line] end)
+            | reduce .[] as $line ({fence: null, lines: []};
+                ([$line | capture("^ {0,3}(?<marker>`{3,}|~{3,})(?<rest>.*)$")] | .[0]) as $m
+                | if .fence == null then
+                    if $m != null and ($m.marker[0:1] == "~" or ($m.rest | contains("`") | not))
+                    then .fence = {char: $m.marker[0:1], length: ($m.marker | length)}
+                    else .lines += [$line] end
+                  elif $m != null and $m.marker[0:1] == .fence.char and ($m.marker | length) >= .fence.length
+                    and ($m.rest | test("^[ \\t]*$"))
+                  then .fence = null
+                  else . end)
             | (.lines | map(select(test("^[ \\t]*$") | not)) | last) // ""
             | capture("^\\*\\*Copilot-fix:\\*\\*[ \\t]*`?(?<value>needed|none|unknown)`?[ \\t]*$").value;
-          [.[] | conclusion] | unique
+          # GitHub avslutter Copilots review-tekst med en linje om review-innsatsen.
+          def without_review_effort: sub("\\n[ \\t]*<sub>Review effort:[^<\\n]*</sub>[ \\t\\r\\n]*$"; "");
+          [(.body | without_review_effort | conclusion), (.comments[] | conclusion)] | unique
           | if length == 0 then "" elif length == 1 then .[0] else "conflicting" end'
 
         if [ -n "$REQUESTED" ]; then
@@ -127,7 +137,11 @@ on:
               [ -n "$id" ] || continue
               if [ "$sha" != "$head_sha" ]; then
                 [ -n "$head_key" ] || continue
-                commit=$(gh api "repos/$REPO/commits/$sha" 2>/dev/null) || continue
+                # Som v2: 404 og 422 betyr at commiten er borte. Andre feil stopper valget.
+                if ! commit=$(gh api "repos/$REPO/commits/$sha" 2>"$api_error"); then
+                  grep -Eq 'HTTP (404|422)' "$api_error" || { cat "$api_error" >&2; exit 1; }
+                  continue
+                fi
                 [ "$(jq -r '.author.login // ""' <<<"$commit")" = "dependabot[bot]" ] || continue
                 [ "$(jq -r "$update_key" <<<"$commit")" = "$head_key" ] || continue
               fi
@@ -141,7 +155,7 @@ on:
               latest=$(jq -n -c "$ids | max")
               body=$(gh api "repos/$REPO/pulls/$number/reviews/$latest" --jq '.body // ""')
               comments=$(gh api --paginate --slurp "repos/$REPO/pulls/$number/reviews/$latest/comments?per_page=100")
-              texts=$(jq -c --arg body "$body" '[$body] + [add[] | select(.user.login == "Copilot") | .body // ""]' <<<"$comments")
+              texts=$(jq -c --arg body "$body" '{body: $body, comments: [add[] | select(.user.login == "Copilot") | .body // ""]}' <<<"$comments")
               value=$(jq -r "$verdict" <<<"$texts")
               review_id=$latest
             fi
@@ -232,11 +246,19 @@ jobs:
           NUMBER: ${{ github.event.inputs.pr-number }}
         run: gh pr edit "$NUMBER" --repo "$REPO" --add-label copilot-fix
       # CI lytter på ready_for_review. Når et menneske markerer draften som klar,
-      # starter CI, og deploy-dev deployer branchen til dev.
-      - name: Gjør PR-en til draft og gi CI-instruks
-        # En ny kjøring av feilede jobber gjenbruker push_commit_sha fra første forsøk.
-        # Bare første forsøk skal endre PR-en eller kommentere.
+      # starter CI, og deploy-dev deployer branchen til dev. Bare første forsøk
+      # endrer PR-en, så en ny kjøring overstyrer ikke et menneskes valg.
+      - name: Gjør PR-en til draft
         if: ${{ !cancelled() && github.run_attempt == '1' && needs.safe_outputs.outputs.push_commit_sha != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.inputs.pr-number }}
+        run: gh pr ready "$NUMBER" --repo "$REPO" --undo || echo "::warning::Klarte ikke å gjøre PR-en om til draft."
+      - name: Gi CI-instruks
+        # Prøves igjen ved en ny kjøring av feilede jobber. Markøren hindrer en
+        # ny kommentar for samme push.
+        if: ${{ !cancelled() && needs.safe_outputs.outputs.push_commit_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -244,13 +266,21 @@ jobs:
           PUSHED_SHA: ${{ needs.safe_outputs.outputs.push_commit_sha }}
         run: |
           set -euo pipefail
-          if gh pr ready "$NUMBER" --repo "$REPO" --undo; then
-            start_ci="PR-en er gjort om til draft. Les diffen. Trykk deretter **Ready for review** for å starte CI."
+          export MARKER="<!-- copilot-fix-ci $PUSHED_SHA -->"
+          posted=$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments?per_page=100" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains(env.MARKER)))] | length' \
+            | jq -s add)
+          if [ "$posted" -gt 0 ]; then
+            echo "CI-instruksen for $PUSHED_SHA er allerede gitt."
+            exit 0
+          fi
+          if [ "$(gh pr view "$NUMBER" --repo "$REPO" --json isDraft --jq .isDraft)" = "true" ]; then
+            start_ci="PR-en er en draft. Les diffen. Trykk deretter **Ready for review** for å starte CI."
           else
-            echo "::warning::Klarte ikke å gjøre PR-en om til draft."
-            start_ci="Les diffen. Lukk deretter PR-en og åpne den igjen for å starte CI."
+            start_ci="Les diffen. Har CI ikke kjørt på denne commiten, lukk PR-en og åpne den igjen for å starte CI."
           fi
           gh pr comment "$NUMBER" --repo "$REPO" --body-file - <<EOF
+          $MARKER
           Copilot har pushet commit $PUSHED_SHA til denne PR-en.
 
           CI starter ikke automatisk etter denne endringen. $start_ci Når CI starter, deployes branchen også til dev. Automerge slår ikke sammen PR-en etter denne endringen. Et menneske må godkjenne den.
