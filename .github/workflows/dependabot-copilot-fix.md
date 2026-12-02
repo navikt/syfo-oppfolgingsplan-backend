@@ -69,12 +69,19 @@ on:
                     end
                 end
             end'
-        # Konklusjonslinjen fra dependency-updates.instructions.md, alene på en linje.
+        # Konklusjonen er siste ikke-tomme linje utenfor kodeblokker i hver tekst,
+        # slik malen i dependency-updates.instructions.md avslutter sammendraget.
         # Ulike verdier i samme review gir "conflicting".
         verdict='
-          [.[] | split("\n")[] | sub("\r$"; "")
-            | capture("^\\*\\*Copilot-fix:\\*\\*[ \\t]*`?(?<value>needed|none|unknown)`?[ \\t]*$").value]
-          | unique
+          def conclusion:
+            split("\n") | map(sub("\r$"; ""))
+            | reduce .[] as $line ({fenced: false, lines: []};
+                if ($line | test("^[ \\t]*(```|~~~)")) then .fenced = (.fenced | not)
+                elif .fenced then .
+                else .lines += [$line] end)
+            | (.lines | map(select(test("^[ \\t]*$") | not)) | last) // ""
+            | capture("^\\*\\*Copilot-fix:\\*\\*[ \\t]*`?(?<value>needed|none|unknown)`?[ \\t]*$").value;
+          [.[] | conclusion] | unique
           | if length == 0 then "" elif length == 1 then .[0] else "conflicting" end'
 
         if [ -n "$REQUESTED" ]; then
@@ -129,12 +136,12 @@ on:
             value=""
             if [ -n "$same" ]; then
               ids=$(printf '%s\n' $same | jq -R 'tonumber' | jq -s -c .)
-              # Reviewteksten og inline-kommentarene til den nyeste reviewen av oppdateringen.
+              # Reviewteksten og Copilots inline-kommentarer i den nyeste reviewen av
+              # oppdateringen. Hvert kall hentes for seg, så en API-feil stopper valget.
               latest=$(jq -n -c "$ids | max")
-              texts=$( {
-                gh api --paginate "repos/$REPO/pulls/$number/reviews?per_page=100" --jq ".[] | select(.id == $latest) | .body // \"\""  | jq -R -s .
-                gh api --paginate "repos/$REPO/pulls/$number/comments?per_page=100" --jq ".[] | select(.pull_request_review_id == $latest and .user.login == \"Copilot\") | .body" | jq -R -s .
-              } | jq -s -c .)
+              body=$(gh api "repos/$REPO/pulls/$number/reviews/$latest" --jq '.body // ""')
+              comments=$(gh api --paginate --slurp "repos/$REPO/pulls/$number/reviews/$latest/comments?per_page=100")
+              texts=$(jq -c --arg body "$body" '[$body] + [add[] | select(.user.login == "Copilot") | .body // ""]' <<<"$comments")
               value=$(jq -r "$verdict" <<<"$texts")
               review_id=$latest
             fi
@@ -227,7 +234,9 @@ jobs:
       # CI lytter på ready_for_review. Når et menneske markerer draften som klar,
       # starter CI, og deploy-dev deployer branchen til dev.
       - name: Gjør PR-en til draft og gi CI-instruks
-        if: ${{ !cancelled() && needs.safe_outputs.outputs.push_commit_sha != '' }}
+        # En ny kjøring av feilede jobber gjenbruker push_commit_sha fra første forsøk.
+        # Bare første forsøk skal endre PR-en eller kommentere.
+        if: ${{ !cancelled() && github.run_attempt == '1' && needs.safe_outputs.outputs.push_commit_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
