@@ -1,32 +1,9 @@
-
-val dataFakerVersion = "2.7.0"
-val budstikkaContractVersion = "0.7.0"
-val exposedVersion = "1.6.1"
-val flywayVersion = "13.13.0"
-val hikariVersion = "7.1.0"
-val kafkaVersion = "4.4.0"
-val koinVersion = "4.2.2"
-val kotestExtensionsVersion = "2.0.0"
-val kotestVersion = "6.2.7"
-val ktorVersion = "3.6.1"
-val logbackVersion = "1.6.8"
-val logstashEncoderVersion = "9.0"
-val micrometerVersion = "1.18.0"
-val nettyVersion = "4.2.21.Final"
-val mockkVersion = "1.14.12"
-val postgresVersion = "42.7.15"
-val testcontainersVersion = "1.21.4"
-val valkeyVersion = "5.5.0"
-val coroutinesVersion = "1.11.0"
-val jacksonBomVersion = "2.23.0"
-val toolsJacksonBomVersion = "3.3.0"
-
 plugins {
-    kotlin("jvm") version "2.4.21"
-    id("io.ktor.plugin") version "3.6.1"
-    id("com.gradleup.shadow") version "9.6.1"
-    id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ktor)
+    alias(libs.plugins.shadow)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 group = "no.nav.syfo"
@@ -39,12 +16,12 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("io.netty:netty-bom:$nettyVersion"))
+    implementation(platform(libs.netty.bom))
 
     // Temporary security floors for transitive Jackson dependencies; remove when
     // ktor and logstash-logback-encoder request patched versions.
-    implementation(platform("com.fasterxml.jackson:jackson-bom:$jacksonBomVersion"))
-    implementation(platform("tools.jackson:jackson-bom:$toolsJacksonBomVersion"))
+    implementation(platform(libs.jackson.bom))
+    implementation(platform(libs.tools.jackson.bom))
 
     constraints {
         // The BOM platforms above already resolve patched versions, but GitHub's dependency graph
@@ -53,14 +30,14 @@ dependencies {
         //
         // tools.jackson.core 3.0.1 comes in via logstash-logback-encoder 9.0; no patched encoder
         // release exists yet. Same approach as navikt/syfo-budstikka#345.
-        implementation("tools.jackson.core:jackson-databind:$toolsJacksonBomVersion") {
+        implementation(libs.tools.jackson.databind) {
             because("CVE-2026-91776 (GHSA-wv8q-qhhj-9h54)")
         }
-        implementation("tools.jackson.core:jackson-core:$toolsJacksonBomVersion") {
+        implementation(libs.tools.jackson.core) {
             because("CVE-2026-89407 (GHSA-2m67-wjpj-xhg9)")
         }
         // Same CVE on the Jackson 2 line pulled in by ktor-serialization-jackson.
-        implementation("com.fasterxml.jackson.core:jackson-databind:$jacksonBomVersion") {
+        implementation(libs.jackson.databind) {
             because("CVE-2026-91776 (GHSA-wv8q-qhhj-9h54)")
         }
     }
@@ -81,60 +58,60 @@ dependencies {
     implementation("io.ktor:ktor-client-content-negotiation")
     implementation("io.ktor:ktor-client-apache5-jvm")
     implementation("io.ktor:ktor-serialization-jackson")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jacksonBomVersion")
-    implementation("io.insert-koin:koin-ktor:$koinVersion")
-    implementation("io.insert-koin:koin-logger-slf4j:$koinVersion")
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.jackson.datatype.jsr310)
+    implementation(libs.koin.ktor)
+    implementation(libs.koin.logger.slf4j)
     implementation("io.ktor:ktor-server-netty")
-    implementation("ch.qos.logback:logback-classic:$logbackVersion")
-    implementation("net.logstash.logback:logstash-logback-encoder:$logstashEncoderVersion")
+    implementation(libs.logback.classic)
+    implementation(libs.logstash.logback.encoder)
     implementation("io.ktor:ktor-server-swagger")
     implementation("io.ktor:ktor-server-openapi")
     implementation("io.ktor:ktor-server-config-yaml")
-    implementation("org.apache.kafka:kafka-clients:$kafkaVersion")
-    implementation("org.apache.kafka:kafka_2.13:$kafkaVersion") {
+    implementation(libs.kafka.clients)
+    implementation(libs.kafka) {
         exclude(group = "log4j")
     }
-    implementation("no.nav.syfo:budstikka-kontrakt:$budstikkaContractVersion")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:$coroutinesVersion")
+    implementation(libs.budstikka.kontrakt)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.slf4j)
 
     testImplementation("io.ktor:ktor-server-test-host")
 
     // Metrics and Prometheus
-    implementation("io.ktor:ktor-server-metrics-micrometer:$ktorVersion")
-    implementation("io.micrometer:micrometer-registry-prometheus:$micrometerVersion")
+    implementation(libs.ktor.server.metrics.micrometer)
+    implementation(libs.micrometer.registry.prometheus)
 
     // Database
-    implementation("org.postgresql:postgresql:$postgresVersion")
-    implementation("com.zaxxer:HikariCP:$hikariVersion")
-    implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-json:$exposedVersion")
-    implementation("org.jetbrains.exposed:exposed-java-time:$exposedVersion")
-    implementation("org.flywaydb:flyway-database-postgresql:$flywayVersion")
+    implementation(libs.postgresql)
+    implementation(libs.hikaricp)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.json)
+    implementation(libs.exposed.java.time)
+    implementation(libs.flyway.database.postgresql)
 
     // Caching
-    implementation("io.valkey:valkey-java:$valkeyVersion")
+    implementation(libs.valkey.java)
 
     // Faker
-    implementation("net.datafaker:datafaker:$dataFakerVersion")
+    implementation(libs.datafaker)
 
     // Testing
-    testImplementation("io.kotest:kotest-runner-junit5:$kotestVersion")
-    testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
-    testImplementation("io.kotest:kotest-property:$kotestVersion")
-    testImplementation("io.kotest.extensions:kotest-assertions-ktor:$kotestExtensionsVersion")
-    testImplementation("io.mockk:mockk:$mockkVersion")
-    testImplementation("io.insert-koin:koin-test:$koinVersion")
-    testImplementation("io.ktor:ktor-client-mock:$ktorVersion")
-    testImplementation("io.kotest.extensions:kotest-extensions-koin:1.3.0")
-    testImplementation("org.wiremock:wiremock:3.13.2")
-    testImplementation("org.testcontainers:testcontainers:$testcontainersVersion")
-    testImplementation("org.testcontainers:kafka:$testcontainersVersion")
-    testImplementation("org.testcontainers:postgresql:$testcontainersVersion")
-    testImplementation("org.jetbrains.exposed:exposed-migration-core:$exposedVersion")
-    testImplementation("org.jetbrains.exposed:exposed-migration-jdbc:$exposedVersion")
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.kotest.property)
+    testImplementation(libs.kotest.assertions.ktor)
+    testImplementation(libs.mockk)
+    testImplementation(libs.koin.test)
+    testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.kotest.extensions.koin)
+    testImplementation(libs.wiremock)
+    testImplementation(libs.testcontainers)
+    testImplementation(libs.testcontainers.kafka)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.exposed.migration.core)
+    testImplementation(libs.exposed.migration.jdbc)
 }
 
 application {
