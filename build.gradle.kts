@@ -40,6 +40,12 @@ dependencies {
         implementation(libs.jackson.databind) {
             because("CVE-2026-91776 (GHSA-wv8q-qhhj-9h54)")
         }
+        implementation(libs.lz4.java) {
+            because("GHSA-mcr4-qmvw-px4g, GHSA-gm45-99xc-r7wv, GHSA-343h-94h5-c4wr, GHSA-48mj-8f7c-7qfm")
+        }
+        implementation(libs.handlebars) {
+            because("GHSA-r4gv-qr8j-p3pg")
+        }
     }
 
     implementation("io.ktor:ktor-server-core")

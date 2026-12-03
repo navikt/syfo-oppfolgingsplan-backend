@@ -3,6 +3,7 @@ budstikka-kontrakt = "0.7.0"
 datafaker = "2.7.0"
 exposed = "1.6.1"
 flyway = "13.13.0"
+handlebars = "4.5.8"
 hikaricp = "7.1.0"
 jackson = "2.23.0"
 kafka = "4.4.0"
@@ -17,6 +18,7 @@ ktlint = "14.2.0"
 ktor = "3.6.2"
 logback = "1.6.8"
 logstash-logback-encoder = "9.0"
+lz4-java = "1.15.0"
 micrometer = "1.18.0"
 mockk = "1.14.12"
 netty = "4.2.21.Final"
@@ -37,6 +39,7 @@ exposed-json = { module = "org.jetbrains.exposed:exposed-json", version.ref = "e
 exposed-migration-core = { module = "org.jetbrains.exposed:exposed-migration-core", version.ref = "exposed" }
 exposed-migration-jdbc = { module = "org.jetbrains.exposed:exposed-migration-jdbc", version.ref = "exposed" }
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+handlebars = { module = "com.github.jknack:handlebars", version.ref = "handlebars" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
 jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
@@ -58,6 +61,7 @@ ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-server-metrics-micrometer = { module = "io.ktor:ktor-server-metrics-micrometer", version.ref = "ktor" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4-java" }
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
