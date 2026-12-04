@@ -5,8 +5,8 @@ name: Dependabot automerge
 
 on:
   schedule:
-    # Every 30 minutes on weekdays, 07:00–15:30 in Oslo.
-    - cron: "*/30 7-15 * * 1-5"
+    # Every half hour on weekdays, 02:19–06:49 in Oslo.
+    - cron: "19,49 2-6 * * 1-5"
       timezone: "Europe/Oslo"
   workflow_dispatch:
 
