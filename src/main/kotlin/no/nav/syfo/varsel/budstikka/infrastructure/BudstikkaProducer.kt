@@ -24,10 +24,13 @@ import java.util.concurrent.TimeUnit
 
 private const val BRUKERVARSEL_CREATE = "BrukervarselCreate"
 private const val LEDERVARSEL_CREATE = "LedervarselCreate"
+private const val LEDERVARSEL_INACTIVATE = "LedervarselInactivate"
 private const val ARBEIDSGIVERVARSEL_CREATE = "ArbeidsgivervarselCreate"
+private const val ARBEIDSGIVERVARSEL_INACTIVATE = "ArbeidsgivervarselInactivate"
 const val OPPFOLGINGSPLAN_CREATED_BUDSTIKKA_TEXT = "Din arbeidsgiver har laget en oppfølgingsplan for deg"
 const val EVALUERINGS_PAAMINNELSE_TEXT = "Oppdater oppfølgingsplan"
 const val OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_BUDSTIKKA_TEXT = "Start oppfølgingsplan"
+const val FORESPORSEL_OM_PLAN_BUDSTIKKA_TEXT = "Den sykmeldte har bedt om en oppfølgingsplan"
 
 class BudstikkaProducer(
     private val producer: KafkaProducer<String, String>,
@@ -104,20 +107,18 @@ class BudstikkaProducer(
         eventId: UUID,
         narmestelederId: UUID,
     ): Unit = withContext(Dispatchers.IO) {
-        val dispatch = Budstikka.arbeidsgivervarselCreate(
-            eventId = EventId(eventId),
-            reference = bestillingId.toString(),
-            orgnummer = Orgnummer(orgnummer),
-            recipient = Arbeidsgivervarsel.NarmesteLeder(PersonIdentifier(sykmeldtFnr)),
-            htmlEmail = Arbeidsgivervarsel.HtmlEmailNotification(
+        val dispatch = startOppfolgingsplanDispatch(
+            reference = bestillingId,
+            sykmeldtFnr = sykmeldtFnr,
+            orgnummer = orgnummer,
+            eventId = eventId,
+            narmestelederId = narmestelederId,
+            email = Arbeidsgivervarsel.HtmlEmailNotification(
                 emailTitle = OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_TITLE,
                 emailHtmlBody = OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_HTML,
             ),
-            sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
             text = OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_BUDSTIKKA_TEXT,
-            link = "$dineSykmeldteOversiktUrl/$narmestelederId",
             messageType = Arbeidsgivervarsel.MessageType.BESKJED,
-            sendingWindow = SendingWindow.BUDSTIKKA_OPENING_HOURS,
         )
 
         publish(dispatch, bestillingId, eventId)
@@ -141,6 +142,105 @@ class BudstikkaProducer(
 
         publish(dispatch, bestillingId, eventId)
     }
+
+    override suspend fun publishForesporselOmPlan(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        orgnummer: String,
+        eventId: UUID,
+        narmestelederId: UUID,
+    ): Unit = withContext(Dispatchers.IO) {
+        // An oppgave stays open until the leder answers, so it is closed with publishForesporselOmPlanInactivation.
+        val dispatch = startOppfolgingsplanDispatch(
+            reference = foresporselUuid,
+            sykmeldtFnr = sykmeldtFnr,
+            orgnummer = orgnummer,
+            eventId = eventId,
+            narmestelederId = narmestelederId,
+            email = Arbeidsgivervarsel.HtmlEmailNotification(
+                emailTitle = FORESPORSEL_OM_PLAN_EMAIL_TITLE,
+                emailHtmlBody = FORESPORSEL_OM_PLAN_EMAIL_HTML,
+            ),
+            text = FORESPORSEL_OM_PLAN_BUDSTIKKA_TEXT,
+            messageType = Arbeidsgivervarsel.MessageType.OPPGAVE,
+        )
+
+        publish(dispatch, ARBEIDSGIVERVARSEL_CREATE, eventId)
+    }
+
+    override suspend fun publishForesporselOmPlanToDineSykmeldte(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        orgnummer: String,
+        eventId: UUID,
+    ): Unit = withContext(Dispatchers.IO) {
+        val dispatch = Budstikka.dineSykmeldteVarselCreate(
+            eventId = EventId(eventId),
+            reference = foresporselUuid.toString(),
+            sykmeldt = PersonIdentifier(sykmeldtFnr),
+            orgnummer = Orgnummer(orgnummer),
+            oppgavetype = Oppgavetype.OPPFOLGINGSPLAN_PAAMINNELSE,
+            text = FORESPORSEL_OM_PLAN_BUDSTIKKA_TEXT,
+            sendingWindow = SendingWindow.ONGOING,
+        )
+
+        publish(dispatch, LEDERVARSEL_CREATE, eventId)
+    }
+
+    override suspend fun publishForesporselOmPlanInactivation(
+        foresporselUuid: UUID,
+        orgnummer: String,
+        eventId: UUID,
+    ): Unit = withContext(Dispatchers.IO) {
+        val dispatch = Budstikka.arbeidsgivervarselInactivate(
+            eventId = EventId(eventId),
+            reference = foresporselUuid.toString(),
+            orgnummer = Orgnummer(orgnummer),
+            sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
+        )
+
+        publish(dispatch, ARBEIDSGIVERVARSEL_INACTIVATE, eventId)
+    }
+
+    override suspend fun publishForesporselOmPlanInactivationToDineSykmeldte(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        eventId: UUID,
+    ): Unit = withContext(Dispatchers.IO) {
+        val dispatch = Budstikka.dineSykmeldteVarselInactivate(
+            eventId = EventId(eventId),
+            reference = foresporselUuid.toString(),
+            sykmeldt = PersonIdentifier(sykmeldtFnr),
+        )
+
+        publish(dispatch, LEDERVARSEL_INACTIVATE, eventId)
+    }
+
+    /**
+     * A varsel on Min side – arbeidsgiver and an email that ask the nærmeste leder to start an
+     * oppfølgingsplan, linking to the sykmeldt in Dine sykmeldte.
+     */
+    private fun startOppfolgingsplanDispatch(
+        reference: UUID,
+        sykmeldtFnr: String,
+        orgnummer: String,
+        eventId: UUID,
+        narmestelederId: UUID,
+        email: Arbeidsgivervarsel.HtmlEmailNotification,
+        text: String,
+        messageType: Arbeidsgivervarsel.MessageType,
+    ): EncodedDispatch = Budstikka.arbeidsgivervarselCreate(
+        eventId = EventId(eventId),
+        reference = reference.toString(),
+        orgnummer = Orgnummer(orgnummer),
+        recipient = Arbeidsgivervarsel.NarmesteLeder(PersonIdentifier(sykmeldtFnr)),
+        htmlEmail = email,
+        sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
+        text = text,
+        link = "$dineSykmeldteOversiktUrl/$narmestelederId",
+        messageType = messageType,
+        sendingWindow = SendingWindow.BUDSTIKKA_OPENING_HOURS,
+    )
 
     private fun publish(
         dispatch: EncodedDispatch,

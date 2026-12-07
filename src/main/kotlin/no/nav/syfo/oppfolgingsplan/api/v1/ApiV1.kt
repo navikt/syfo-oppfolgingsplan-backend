@@ -13,6 +13,7 @@ import no.nav.syfo.oppfolgingsplan.api.v1.arbeidsgiver.registerArbeidsgiverOppfo
 import no.nav.syfo.oppfolgingsplan.api.v1.arbeidsgiver.registerArbeidsgiverUnntaksvurderingApiV1
 import no.nav.syfo.oppfolgingsplan.api.v1.sykmeldt.registerSykmeldtOppfolgingsplanApiV1
 import no.nav.syfo.oppfolgingsplan.api.v1.veileder.registerVeilederOppfolgingsplanApiV1
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
 import no.nav.syfo.pdfgen.PdfGenService
@@ -33,6 +34,7 @@ fun Route.registerApiV1(
     dokarkivService: DokarkivService,
     environment: Environment,
     sykmeldingsperiodeRepository: SykmeldingsperiodeRepository,
+    foresporselOmPlanService: ForesporselOmPlanService,
 ) {
     route("/api/v1/arbeidsgiver") {
         install(TexasTokenXAuthPlugin) {
@@ -68,11 +70,12 @@ fun Route.registerApiV1(
             allowedClientId = environment.syfoOppfolgingsplanFrontendClientId
         }
         registerSykmeldtOppfolgingsplanApiV1(
-            texasHttpClient,
-            oppfolgingsplanService,
-            unntaksvurderingService,
-            pdfGenService,
-            sykmeldingsperiodeRepository,
+            texasHttpClient = texasHttpClient,
+            oppfolgingsplanService = oppfolgingsplanService,
+            unntaksvurderingService = unntaksvurderingService,
+            foresporselOmPlanService = foresporselOmPlanService,
+            pdfGenService = pdfGenService,
+            sykmeldingsperiodeRepository = sykmeldingsperiodeRepository,
         )
     }
     route("/api/v1/veileder") {

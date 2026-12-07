@@ -4,6 +4,7 @@ import no.nav.syfo.application.database.DatabaseInterface
 import no.nav.syfo.application.database.exposedTransaction
 import no.nav.syfo.sykmelding.db.domain.PersistedSykmeldingsperiode
 import no.nav.syfo.sykmelding.db.domain.SykmeldingsperiodeToStore
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -11,6 +12,7 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.sql.Date
 import java.sql.ResultSet
 import java.sql.Statement
@@ -155,10 +157,41 @@ class SykmeldingsperiodeRepository(
         return sykmeldingsperioder.findEarliestContinuousSykmeldingsperiode(today)
     }
 
+    /**
+     * The first sykmeldingsperiode of the continuous sykefravær that includes [today]. Unlike
+     * [findEarliestSykmeldingsperiode] it has no lookback limit, so it stays the same for the whole
+     * sykefravær; a day without sykmelding starts a new one.
+     */
+    suspend fun findSykefravaerStart(
+        sykmeldtFnr: String,
+        organisasjonsnummer: String,
+        today: LocalDate,
+    ): PersistedSykmeldingsperiode? = database.exposedTransaction(readOnly = true) {
+        SykmeldingsperiodeTable
+            .selectAll()
+            .where {
+                (SykmeldingsperiodeTable.sykmeldtFnr eq sykmeldtFnr) and
+                    (SykmeldingsperiodeTable.organisasjonsnummer eq organisasjonsnummer) and
+                    SykmeldingsperiodeTable.invalidatedAt.isNull() and
+                    (SykmeldingsperiodeTable.fom lessEq today)
+            }.map { it.toPersistedSykmeldingsperiode() }
+    }.findEarliestContinuousSykmeldingsperiode(today)
+
     private companion object {
         const val FIND_EARLIEST_FOM_LOOKBACK_DAYS = 50
     }
 }
+
+private fun ResultRow.toPersistedSykmeldingsperiode(): PersistedSykmeldingsperiode = PersistedSykmeldingsperiode(
+    id = this[SykmeldingsperiodeTable.id],
+    sykmeldtFnr = this[SykmeldingsperiodeTable.sykmeldtFnr],
+    organisasjonsnummer = this[SykmeldingsperiodeTable.organisasjonsnummer],
+    sykmeldingId = this[SykmeldingsperiodeTable.sykmeldingId],
+    fom = this[SykmeldingsperiodeTable.fom],
+    tom = this[SykmeldingsperiodeTable.tom],
+    invalidatedAt = this[SykmeldingsperiodeTable.invalidatedAt]?.toInstant(),
+    createdAt = this[SykmeldingsperiodeTable.createdAt].toInstant(),
+)
 
 private fun ResultSet.toPersistedSykmeldingsperiode(): PersistedSykmeldingsperiode = PersistedSykmeldingsperiode(
     id = getObject("id", UUID::class.java),

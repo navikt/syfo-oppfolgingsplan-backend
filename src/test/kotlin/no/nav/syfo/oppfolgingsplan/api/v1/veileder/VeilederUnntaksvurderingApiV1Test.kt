@@ -14,8 +14,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import no.nav.syfo.defaultMocks
 import no.nav.syfo.defaultSykmeldt
-import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.domain.Fodselsnummer
+import no.nav.syfo.persistAllowedUnntaksvurdering
 
 class VeilederUnntaksvurderingApiV1Test :
     DescribeSpec({
@@ -47,13 +47,13 @@ class VeilederUnntaksvurderingApiV1Test :
                 )
                 coEvery { isTilgangskontrollClientMock.harTilgangTilSykmeldt(any(), any()) } returns true
                 val sykmeldt = defaultSykmeldt().copy(fnr = sykmeldtFnr)
-                val first = testDb.persistUnntaksvurdering("10987654321", sykmeldt, "Maren Hegna")
-                val second = testDb.persistUnntaksvurdering(
+                val first = testDb.persistAllowedUnntaksvurdering("10987654321", sykmeldt, "Maren Hegna")
+                val second = testDb.persistAllowedUnntaksvurdering(
                     "10987654321",
                     sykmeldt.copy(orgnummer = "annetorgnummer"),
                     "Maren Hegna",
                 )
-                testDb.persistUnntaksvurdering(
+                testDb.persistAllowedUnntaksvurdering(
                     "10987654321",
                     sykmeldt.copy(fnr = "99999999999"),
                     "Maren Hegna",

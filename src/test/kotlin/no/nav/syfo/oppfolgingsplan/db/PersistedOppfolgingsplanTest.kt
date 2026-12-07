@@ -8,10 +8,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import no.nav.syfo.defaultFormSnapshot
 import no.nav.syfo.defaultPersistedOppfolgingsplan
-import no.nav.syfo.oppfolgingsplan.db.domain.PersistedOppfolgingsplan
+import no.nav.syfo.oppfolgingsplan.db.domain.PersistedForesporselOmPlan
 import no.nav.syfo.oppfolgingsplan.db.domain.toSykmeldtOppfolgingsplanOverviewResponse
+import no.nav.syfo.oppfolgingsplan.domain.GjeldendeSykefravaer
 import no.nav.syfo.oppfolgingsplan.domain.OrganizationDetails
 import no.nav.syfo.oppfolgingsplan.dto.FerdigstiltPlanHendelse
+import no.nav.syfo.oppfolgingsplan.dto.ForesporselOmPlanStatus
 import no.nav.syfo.oppfolgingsplan.dto.MeldtAv
 import no.nav.syfo.oppfolgingsplan.dto.MeldtAvRolle
 import no.nav.syfo.oppfolgingsplan.dto.PlanIkkeNodvendigHendelse
@@ -324,15 +326,77 @@ class PersistedOppfolgingsplanTest :
         }
 
         describe("toSykmeldtOppfolgingsplanOverviewResponse") {
-            it("returnerer ingen virksomheter når det ikke finnes hendelser") {
-                val result = emptyList<PersistedOppfolgingsplan>()
-                    .toSykmeldtOppfolgingsplanOverviewResponse(
-                        unntaksvurderinger = emptyList(),
-                        virksomhetsnumreMedAktivSykmelding = listOf("123456789"),
-                    )
+            it("tar med virksomheter med aktiv sykmelding uten hendelser sist, uten navn og uten duplikater") {
+                val plan = defaultPersistedOppfolgingsplan().copy(
+                    organisasjonsnummer = "org1",
+                    organisasjonsnavn = "Virksomhet 1",
+                )
 
-                result.virksomheter.shouldBeEmpty()
-                result.virksomhetsnumreMedAktivSykmelding shouldBe listOf("123456789")
+                val result = listOf(plan).toSykmeldtOppfolgingsplanOverviewResponse(
+                    unntaksvurderinger = emptyList(),
+                    virksomhetsnumreMedAktivSykmelding = listOf("123456789", "org1"),
+                    gjeldendeSykefravaerByVirksomhet = emptyMap(),
+                )
+
+                result.virksomheter.map { it.virksomhet } shouldBe listOf(
+                    OrganizationDetails("org1", "Virksomhet 1"),
+                    OrganizationDetails("123456789", orgName = null),
+                )
+                result.virksomheter.last().oppfolgingsplanhendelser.shouldBeEmpty()
+                result.virksomhetsnumreMedAktivSykmelding shouldBe listOf("123456789", "org1")
+            }
+
+            it("gir hver virksomhet status for forespørsel om plan i det gjeldende sykefraværet") {
+                val planAsNewestHendelse = defaultPersistedOppfolgingsplan().copy(
+                    organisasjonsnummer = "org1",
+                    createdAt = Instant.parse("2024-06-01T10:00:00Z"),
+                )
+                val planAfterForesporsel = defaultPersistedOppfolgingsplan().copy(
+                    organisasjonsnummer = "org5",
+                    createdAt = Instant.parse("2024-06-03T10:00:00Z"),
+                )
+                val unntakWithForesporsel = unntaksvurdering(
+                    organisasjonsnummer = "org2",
+                    meldtTidspunkt = Instant.parse("2024-06-01T10:00:00Z"),
+                )
+                val unntakWithoutAktivSykmelding = unntaksvurdering(
+                    organisasjonsnummer = "org4",
+                    meldtTidspunkt = Instant.parse("2024-06-01T10:00:00Z"),
+                )
+                val foresporselCreatedAt = Instant.parse("2024-06-02T09:15:00Z")
+                val sykefravaerStartedAt = Instant.parse("2024-05-01T00:00:00Z")
+                val gjeldendeSykefravaer = mapOf(
+                    "org1" to GjeldendeSykefravaer(UUID.randomUUID(), sykefravaerStartedAt, foresporselOmPlan = null),
+                    "org2" to UUID.randomUUID().let { ankerId ->
+                        GjeldendeSykefravaer(ankerId, sykefravaerStartedAt, foresporselOmPlan(ankerId, foresporselCreatedAt))
+                    },
+                    "org3" to GjeldendeSykefravaer(UUID.randomUUID(), sykefravaerStartedAt, foresporselOmPlan = null),
+                    "org5" to UUID.randomUUID().let { ankerId ->
+                        GjeldendeSykefravaer(ankerId, sykefravaerStartedAt, foresporselOmPlan(ankerId, foresporselCreatedAt))
+                    },
+                    "org6" to UUID.randomUUID().let { ankerId ->
+                        GjeldendeSykefravaer(
+                            ankerId,
+                            sykefravaerStartedAt,
+                            foresporselOmPlan(ankerId, foresporselCreatedAt).copy(skjultFra = Instant.parse("2025-01-01T00:00:00Z")),
+                        )
+                    },
+                )
+
+                val result = listOf(planAsNewestHendelse, planAfterForesporsel).toSykmeldtOppfolgingsplanOverviewResponse(
+                    unntaksvurderinger = listOf(unntakWithForesporsel, unntakWithoutAktivSykmelding),
+                    virksomhetsnumreMedAktivSykmelding = listOf("org1", "org2", "org3", "org5", "org6"),
+                    gjeldendeSykefravaerByVirksomhet = gjeldendeSykefravaer,
+                )
+
+                result.virksomheter.associate { it.virksomhet.orgNumber to it.foresporselOmPlan } shouldBe mapOf(
+                    "org1" to ForesporselOmPlanStatus(kanBeOmPlan = false, opprettetTidspunkt = null),
+                    "org2" to ForesporselOmPlanStatus(kanBeOmPlan = false, opprettetTidspunkt = foresporselCreatedAt),
+                    "org3" to ForesporselOmPlanStatus(kanBeOmPlan = true, opprettetTidspunkt = null),
+                    "org4" to ForesporselOmPlanStatus(kanBeOmPlan = false, opprettetTidspunkt = null),
+                    "org5" to ForesporselOmPlanStatus(kanBeOmPlan = false, opprettetTidspunkt = foresporselCreatedAt),
+                    "org6" to ForesporselOmPlanStatus(kanBeOmPlan = false, opprettetTidspunkt = null),
+                )
             }
 
             it("grupperer planer per virksomhet og sorterer nyeste hendelse først") {
@@ -352,6 +416,7 @@ class PersistedOppfolgingsplanTest :
                 val result = listOf(olderPlan, newerPlan).toSykmeldtOppfolgingsplanOverviewResponse(
                     unntaksvurderinger = emptyList(),
                     virksomhetsnumreMedAktivSykmelding = emptyList(),
+                    gjeldendeSykefravaerByVirksomhet = emptyMap(),
                 )
 
                 result.virksomheter shouldHaveSize 1
@@ -382,6 +447,7 @@ class PersistedOppfolgingsplanTest :
                     .toSykmeldtOppfolgingsplanOverviewResponse(
                         unntaksvurderinger = listOf(olderUnntak, newerUnntak),
                         virksomhetsnumreMedAktivSykmelding = emptyList(),
+                        gjeldendeSykefravaerByVirksomhet = emptyMap(),
                     )
 
                 val hendelser = result.virksomheter.single().oppfolgingsplanhendelser
@@ -411,6 +477,7 @@ class PersistedOppfolgingsplanTest :
                 val result = listOf(olderPlan).toSykmeldtOppfolgingsplanOverviewResponse(
                     unntaksvurderinger = listOf(middleUnntak, newestUnntak),
                     virksomhetsnumreMedAktivSykmelding = emptyList(),
+                    gjeldendeSykefravaerByVirksomhet = emptyMap(),
                 )
 
                 result.virksomheter.map { it.virksomhet.orgNumber } shouldBe listOf("org1", "org2")
@@ -434,4 +501,16 @@ private fun unntaksvurdering(
         orgNumber = organisasjonsnummer,
         orgName = organisasjonsnavn,
     ),
+)
+
+private fun foresporselOmPlan(
+    sykmeldingsperiodeId: UUID,
+    createdAt: Instant,
+): PersistedForesporselOmPlan = PersistedForesporselOmPlan(
+    uuid = UUID.randomUUID(),
+    sykmeldtFnr = "00000000000",
+    organisasjonsnummer = "org2",
+    sykmeldingsperiodeId = sykmeldingsperiodeId,
+    createdAt = createdAt,
+    skjultFra = null,
 )

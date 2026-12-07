@@ -18,9 +18,9 @@ import no.nav.syfo.defaultSykmeldt
 import no.nav.syfo.narmesteleder.client.INarmestelederClient
 import no.nav.syfo.narmesteleder.client.Narmesteleder
 import no.nav.syfo.oppfolgingsplan.db.findOpprettOppfolgingsplanPaaminnelseBy
-import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.service.OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_ETTER_DAGER
 import no.nav.syfo.oppfolgingsplan.service.OpprettOppfolgingsplanPaaminnelseService
+import no.nav.syfo.persistAllowedUnntaksvurdering
 import no.nav.syfo.persistOppfolgingsplan
 import no.nav.syfo.sykmelding.db.SykmeldingsperiodeRepository
 import no.nav.syfo.sykmelding.db.domain.SykmeldingsperiodeToStore
@@ -488,7 +488,7 @@ class OpprettOppfolgingsplanPaaminnelseOutboxIntegrationTest :
                     defaultSykmeldt().fnr,
                     defaultSykmeldt().orgnummer,
                 ).shouldNotBeNull()
-            val unntaksvurderingUuid = TestDB.database.persistUnntaksvurdering(
+            val unntaksvurderingUuid = TestDB.database.persistAllowedUnntaksvurdering(
                 narmesteLederFnr = "10987654321",
                 sykmeldt = defaultSykmeldt(),
                 narmesteLederFullName = "Maren Hegna",

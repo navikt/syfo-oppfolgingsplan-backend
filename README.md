@@ -101,7 +101,8 @@ Utkast ligger under `/api/v1/arbeidsgiver/{narmesteLederId}/oppfolgingsplaner/ut
 
 Base path: `/api/v1/sykmeldt/oppfolgingsplaner`
 
-- **GET** `/oversikt` henter oversikt over egne planer
+- **GET** `/oversikt` henter oversikt over egne planer, og om sykmeldt kan be lederen om en plan
+- **POST** `/foresporsel` ber nærmeste leder om å lage en oppfølgingsplan
 - **GET** `/{uuid}` henter én plan
 - **GET** `/{uuid}/pdf` henter PDF
 
@@ -119,7 +120,7 @@ Veiledertilgang sjekkes mot `istilgangskontroll`.
 Tjenesten bruker Kafka i begge retninger:
 
 - **konsumerer** `teamsykmelding.syfo-sendt-sykmelding` med consumer group `syfo-oppfolgingsplan-backend-sykmeldingsperiode-v2`
-- **produserer** varsler til `team-esyfo.budstikka.v1` når en oppfølgingsplan opprettes og når en påminnelse sendes til arbeidsgiver og Dine sykmeldte
+- **produserer** varsler til `team-esyfo.budstikka.v1` når en oppfølgingsplan opprettes, når en påminnelse sendes til arbeidsgiver og Dine sykmeldte, og når sykmeldt ber nærmeste leder om en oppfølgingsplan. Forespørselen gir en oppgave på Min side – arbeidsgiver og en aktivitet i Dine sykmeldte, og begge lukkes når lederen lager en plan eller melder et unntak etter at forespørselen ble laget. Backend sender lukkingen én gang til etter sju dager, fordi Budstikka kan levere en opprettelse som venter på åpningstid eller nytt forsøk etter lukkingen
 - bygger varselet med `budstikka-kontrakt`
   
 ## Database og cache

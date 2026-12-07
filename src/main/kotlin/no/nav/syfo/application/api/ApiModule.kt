@@ -14,6 +14,7 @@ import no.nav.syfo.isdialogmelding.IsDialogmeldingService
 import no.nav.syfo.istilgangskontroll.IsTilgangskontrollService
 import no.nav.syfo.oppfolgingsplan.api.v1.narmesteleder.registerOpprettOppfolgingsplanPaaminnelseApi
 import no.nav.syfo.oppfolgingsplan.api.v1.registerApiV1
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.OpprettOppfolgingsplanPaaminnelseService
 import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
@@ -39,6 +40,7 @@ fun Application.configureRouting() {
     val dokarkivService by inject<DokarkivService>()
     val environment by inject<Environment>()
     val sykmeldingsperiodeRepository by inject<SykmeldingsperiodeRepository>()
+    val foresporselOmPlanService by inject<ForesporselOmPlanService>()
 
     installCallId()
     installContentNegotiation()
@@ -64,6 +66,7 @@ fun Application.configureRouting() {
             dokarkivService = dokarkivService,
             environment = environment,
             sykmeldingsperiodeRepository = sykmeldingsperiodeRepository,
+            foresporselOmPlanService = foresporselOmPlanService,
         )
         registerOpprettOppfolgingsplanPaaminnelseApi(
             dineSykmeldteService = dineSykmeldteService,

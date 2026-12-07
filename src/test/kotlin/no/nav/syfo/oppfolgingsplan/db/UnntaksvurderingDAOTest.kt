@@ -6,6 +6,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import no.nav.syfo.TestDB
 import no.nav.syfo.defaultSykmeldt
+import no.nav.syfo.persistAllowedUnntaksvurdering
 import no.nav.syfo.sykmelding.db.SykmeldingsperiodeRepository
 import no.nav.syfo.sykmelding.db.domain.SykmeldingsperiodeToStore
 import java.time.LocalDate
@@ -23,7 +24,7 @@ class UnntaksvurderingDAOTest :
 
         describe("persistUnntaksvurdering and findAllUnntaksvurderingerBy") {
             it("persists and reads back an unntaksvurdering") {
-                val uuid = testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, "Maren Hegna")
+                val uuid = testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, "Maren Hegna")
 
                 val result = testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, sykmeldt.orgnummer)
 
@@ -39,7 +40,7 @@ class UnntaksvurderingDAOTest :
             }
 
             it("allows null narmesteLederFullName") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
 
                 testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, sykmeldt.orgnummer)
                     .first()
@@ -49,7 +50,7 @@ class UnntaksvurderingDAOTest :
             it("allows null organisasjonsnavn when the source has no name") {
                 val sykmeldtUtenOrganisasjonsnavn = sykmeldt.copy(sykmeldinger = null)
 
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldtUtenOrganisasjonsnavn, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldtUtenOrganisasjonsnavn, null)
 
                 testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, sykmeldt.orgnummer)
                     .first()
@@ -57,8 +58,8 @@ class UnntaksvurderingDAOTest :
             }
 
             it("returns newest first") {
-                val first = testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
-                val second = testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                val first = testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                val second = testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
 
                 val result = testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, sykmeldt.orgnummer)
 
@@ -66,20 +67,20 @@ class UnntaksvurderingDAOTest :
             }
 
             it("does not return unntaksvurderinger for other arbeidsforhold") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
 
                 testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, "annetorgnummer").shouldBeEmpty()
                 testDb.findAllUnntaksvurderingerBy("99999999999", sykmeldt.orgnummer).shouldBeEmpty()
             }
 
             it("returns unntaksvurderinger for all arbeidsforhold for a sykmeldt") {
-                val first = testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
-                val second = testDb.persistUnntaksvurdering(
+                val first = testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                val second = testDb.persistAllowedUnntaksvurdering(
                     narmesteLederFnr,
                     sykmeldt.copy(orgnummer = "annetorgnummer"),
                     null,
                 )
-                testDb.persistUnntaksvurdering(
+                testDb.persistAllowedUnntaksvurdering(
                     narmesteLederFnr,
                     sykmeldt.copy(fnr = "99999999999"),
                     null,
@@ -105,7 +106,7 @@ class UnntaksvurderingDAOTest :
             }
 
             it("soft-deletes unntaksvurdering when last tom is 7 months ago") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
                 storeSykmeldingsperiode(tomMonthsAgo = 7)
 
                 testDb.softDeleteExpiredUnntaksvurderinger() shouldBe 1
@@ -114,7 +115,7 @@ class UnntaksvurderingDAOTest :
             }
 
             it("does not soft-delete unntaksvurdering when last tom is 5 months ago") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
                 storeSykmeldingsperiode(tomMonthsAgo = 5)
 
                 testDb.softDeleteExpiredUnntaksvurderinger() shouldBe 0
@@ -123,13 +124,13 @@ class UnntaksvurderingDAOTest :
             }
 
             it("does not soft-delete unntaksvurdering without sykmeldingsperiode") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
 
                 testDb.softDeleteExpiredUnntaksvurderinger() shouldBe 0
             }
 
             it("does not soft-delete twice") {
-                testDb.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
+                testDb.persistAllowedUnntaksvurdering(narmesteLederFnr, sykmeldt, null)
                 storeSykmeldingsperiode(tomMonthsAgo = 7)
 
                 testDb.softDeleteExpiredUnntaksvurderinger() shouldBe 1

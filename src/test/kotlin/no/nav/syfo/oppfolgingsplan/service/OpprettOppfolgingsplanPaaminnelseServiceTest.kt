@@ -9,9 +9,9 @@ import no.nav.syfo.defaultPersistedOppfolgingsplan
 import no.nav.syfo.defaultSykmeldt
 import no.nav.syfo.dinesykmeldte.client.Sykmeldt
 import no.nav.syfo.oppfolgingsplan.db.findOpprettOppfolgingsplanPaaminnelseBy
-import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.db.upsertOpprettOppfolgingsplanPaaminnelse
 import no.nav.syfo.oppfolgingsplan.dto.OpprettOppfolgingsplanPaaminnelseStatus
+import no.nav.syfo.persistAllowedUnntaksvurdering
 import no.nav.syfo.persistOppfolgingsplan
 import no.nav.syfo.sykmelding.db.SykmeldingsperiodeRepository
 import no.nav.syfo.sykmelding.db.domain.SykmeldingsperiodeToStore
@@ -56,7 +56,7 @@ class OpprettOppfolgingsplanPaaminnelseServiceTest :
             createdAt: Instant,
             sykmeldt: Sykmeldt = defaultSykmeldt(),
         ) {
-            val uuid = TestDB.database.persistUnntaksvurdering(
+            val uuid = TestDB.database.persistAllowedUnntaksvurdering(
                 narmesteLederFnr = "10987654321",
                 sykmeldt = sykmeldt,
                 narmesteLederFullName = "Maren Hegna",

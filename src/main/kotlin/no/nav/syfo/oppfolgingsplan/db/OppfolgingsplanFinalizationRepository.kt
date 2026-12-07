@@ -32,7 +32,7 @@ class OppfolgingsplanFinalizationRepository(
     ) {
         // READ_COMMITTED takes a fresh snapshot after waiting for this lock, so cancellation sees
         // any plan committed by the previous lock holder.
-        acquireFinalizationLock(command.sykmeldt.fnr, command.sykmeldt.orgnummer)
+        acquireSykmeldtVirksomhetLock(command.sykmeldt.fnr, command.sykmeldt.orgnummer)
 
         val utkastCreatedAt = OppfolgingsplanUtkastTable
             .deleteReturning(returning = listOf(OppfolgingsplanUtkastTable.createdAt)) {
@@ -76,6 +76,12 @@ class OppfolgingsplanFinalizationRepository(
             completedAt = createdAt,
         )
 
+        enqueueClosingOfForesporslerAnsweredByPlan(
+            sykmeldtFnr = command.sykmeldt.fnr,
+            organisasjonsnummer = command.sykmeldt.orgnummer,
+            availableAt = createdAt,
+        )
+
         check(
             enqueueOutboxMessage(
                 NewOutboxMessage(
@@ -113,20 +119,6 @@ class OppfolgingsplanFinalizationRepository(
             createdReminderCountByChannel = createdReminderCountByChannel,
             supersededReminderCountByChannel = supersededReminderCountByChannel,
         )
-    }
-
-    private fun JdbcTransaction.acquireFinalizationLock(
-        sykmeldtFnr: String,
-        organisasjonsnummer: String,
-    ) {
-        exec(
-            stmt = "SELECT pg_advisory_xact_lock(hashtextextended(? || ':' || ?, 0))",
-            args = listOf(
-                OppfolgingsplanTable.sykmeldtFnr.columnType to sykmeldtFnr,
-                OppfolgingsplanTable.organisasjonsnummer.columnType to organisasjonsnummer,
-            ),
-            explicitStatementType = StatementType.SELECT,
-        ) { resultSet -> resultSet.next() }
     }
 
     private fun JdbcTransaction.cancelReadySupersededEvalueringPaaminnelseRows(

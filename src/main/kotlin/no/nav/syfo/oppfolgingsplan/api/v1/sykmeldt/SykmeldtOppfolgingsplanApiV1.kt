@@ -2,16 +2,24 @@ package no.nav.syfo.oppfolgingsplan.api.v1.sykmeldt
 
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import no.nav.syfo.application.exception.ApiErrorException
+import no.nav.syfo.oppfolgingsplan.api.v1.COUNT_FORESPORSEL_OM_PLAN_CREATED
 import no.nav.syfo.oppfolgingsplan.api.v1.extractAndValidateUUIDParameter
 import no.nav.syfo.oppfolgingsplan.db.domain.PersistedOppfolgingsplan
+import no.nav.syfo.oppfolgingsplan.db.domain.limitKanBeOmPlanTo
+import no.nav.syfo.oppfolgingsplan.db.domain.newestMeldtTidspunktByVirksomhet
 import no.nav.syfo.oppfolgingsplan.db.domain.toResponse
 import no.nav.syfo.oppfolgingsplan.db.domain.toSykmeldtOppfolgingsplanOverviewResponse
+import no.nav.syfo.oppfolgingsplan.db.domain.virksomhetsnumreSomKanBeOmPlan
 import no.nav.syfo.oppfolgingsplan.domain.Fodselsnummer
+import no.nav.syfo.oppfolgingsplan.dto.ForesporselOmPlanRequest
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
 import no.nav.syfo.pdfgen.PdfGenService
@@ -23,11 +31,14 @@ import java.time.ZoneId
 import java.util.UUID
 
 private val ZONE_OSLO: ZoneId = ZoneId.of("Europe/Oslo")
+private val ORGANISASJONSNUMMER_PATTERN = Regex("^\\d{9}$")
 
+@Suppress("LongParameterList")
 fun Route.registerSykmeldtOppfolgingsplanApiV1(
     texasHttpClient: TexasHttpClient,
     oppfolgingsplanService: OppfolgingsplanService,
     unntaksvurderingService: UnntaksvurderingService,
+    foresporselOmPlanService: ForesporselOmPlanService,
     pdfGenService: PdfGenService,
     sykmeldingsperiodeRepository: SykmeldingsperiodeRepository,
 ) {
@@ -58,21 +69,53 @@ fun Route.registerSykmeldtOppfolgingsplanApiV1(
          */
         get("/oversikt") {
             val brukerFnr = call.attributes[CALL_ATTRIBUTE_SYKMELDT_BRUKER_FODSELSNUMMER]
+            val today = LocalDate.now(ZONE_OSLO)
             val oppfolgingsplaner = oppfolgingsplanService.getPersistedOppfolgingsplanListBy(brukerFnr.value)
             val unntaksvurderinger = unntaksvurderingService.getUnntaksvurderingerForSykmeldt(brukerFnr.value)
             val virksomhetsnumreMedAktivSykmelding =
                 sykmeldingsperiodeRepository.findOrganisasjonsnumreMedAktivSykmelding(
                     sykmeldtFnr = brukerFnr.value,
-                    today = LocalDate.now(ZONE_OSLO),
+                    today = today,
                 )
-
-            call.respond(
-                HttpStatusCode.OK,
-                oppfolgingsplaner.toSykmeldtOppfolgingsplanOverviewResponse(
-                    unntaksvurderinger = unntaksvurderinger,
-                    virksomhetsnumreMedAktivSykmelding = virksomhetsnumreMedAktivSykmelding,
-                ),
+            val gjeldendeSykefravaerByVirksomhet = foresporselOmPlanService.findGjeldendeSykefravaer(
+                sykmeldtFnr = brukerFnr.value,
+                virksomhetsnumre = virksomhetsnumreMedAktivSykmelding,
+                newestUnntakAtByVirksomhet = unntaksvurderinger.newestMeldtTidspunktByVirksomhet(),
+                today = today,
             )
+
+            val oversikt = oppfolgingsplaner.toSykmeldtOppfolgingsplanOverviewResponse(
+                unntaksvurderinger = unntaksvurderinger,
+                virksomhetsnumreMedAktivSykmelding = virksomhetsnumreMedAktivSykmelding,
+                gjeldendeSykefravaerByVirksomhet = gjeldendeSykefravaerByVirksomhet,
+            )
+            val virksomheterMedNarmesteleder = foresporselOmPlanService.findVirksomheterMedNarmesteleder(
+                sykmeldtFnr = brukerFnr.value,
+                organisasjonsnumre = oversikt.virksomhetsnumreSomKanBeOmPlan(),
+            )
+
+            call.respond(HttpStatusCode.OK, oversikt.limitKanBeOmPlanTo(virksomheterMedNarmesteleder))
+        }
+
+        /**
+         * The sykmeldt asks the nærmeste leder to make an oppfølgingsplan at one virksomhet.
+         */
+        post("/foresporsel") {
+            val brukerFnr = call.attributes[CALL_ATTRIBUTE_SYKMELDT_BRUKER_FODSELSNUMMER]
+            val request = call.receive<ForesporselOmPlanRequest>()
+            if (!ORGANISASJONSNUMMER_PATTERN.matches(request.organisasjonsnummer)) {
+                throw ApiErrorException.BadRequest("Invalid organisasjonsnummer")
+            }
+
+            val created = foresporselOmPlanService.createForesporselOmPlan(
+                sykmeldtFnr = brukerFnr.value,
+                organisasjonsnummer = request.organisasjonsnummer,
+            )
+
+            if (created) {
+                COUNT_FORESPORSEL_OM_PLAN_CREATED.increment()
+            }
+            call.respond(HttpStatusCode.NoContent)
         }
 
         /**

@@ -34,11 +34,11 @@ import no.nav.syfo.defaultSykmeldt
 import no.nav.syfo.dinesykmeldte.DineSykmeldteService
 import no.nav.syfo.dinesykmeldte.client.DineSykmeldteHttpClient
 import no.nav.syfo.oppfolgingsplan.db.findOpprettOppfolgingsplanPaaminnelseBy
-import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.db.upsertOpprettOppfolgingsplanPaaminnelse
 import no.nav.syfo.oppfolgingsplan.dto.OpprettOppfolgingsplanPaaminnelseStatus
 import no.nav.syfo.oppfolgingsplan.dto.OpprettOppfolgingsplanPaaminnelseStatusDto
 import no.nav.syfo.oppfolgingsplan.service.OpprettOppfolgingsplanPaaminnelseService
+import no.nav.syfo.persistAllowedUnntaksvurdering
 import no.nav.syfo.persistOppfolgingsplan
 import no.nav.syfo.plugins.installContentNegotiation
 import no.nav.syfo.plugins.installStatusPages
@@ -186,7 +186,7 @@ class OpprettOppfolgingsplanPaaminnelseApiTest :
             it("GET should return SKJULT when an unntaksvurdering exists in the current syketilfelle") {
                 withTestApplication {
                     seedAktivtSyketilfelle()
-                    testDb.persistUnntaksvurdering(
+                    testDb.persistAllowedUnntaksvurdering(
                         narmesteLederFnr = pidInnloggetBruker,
                         sykmeldt = defaultSykmeldt(),
                         narmesteLederFullName = "Maren Hegna",
@@ -266,7 +266,7 @@ class OpprettOppfolgingsplanPaaminnelseApiTest :
             it("POST should respond with BadRequest when an unntaksvurdering exists in the current syketilfelle") {
                 withTestApplication {
                     seedAktivtSyketilfelle()
-                    testDb.persistUnntaksvurdering(
+                    testDb.persistAllowedUnntaksvurdering(
                         narmesteLederFnr = pidInnloggetBruker,
                         sykmeldt = defaultSykmeldt(),
                         narmesteLederFullName = "Maren Hegna",
