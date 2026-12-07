@@ -19,18 +19,36 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 
+/**
+ * Stores the unntak and closes the varsler of the forespørsler it answers. It takes the lock that plan
+ * finalization and a new forespørsel also take, so it either sees a forespørsel or the forespørsel sees
+ * the unntak.
+ */
 suspend fun DatabaseInterface.persistUnntaksvurdering(
     narmesteLederFnr: String,
     sykmeldt: Sykmeldt,
     narmesteLederFullName: String?,
-): UUID = exposedTransaction {
-    UnntaksvurderingTable.insertReturning(listOf(UnntaksvurderingTable.uuid)) {
+): UUID = exposedTransaction(
+    // READ_COMMITTED takes a fresh snapshot after waiting for the lock, so the closing sees the
+    // forespørsler that the previous lock holder committed.
+    transactionIsolation = Connection.TRANSACTION_READ_COMMITTED,
+) {
+    acquireSykmeldtVirksomhetLock(sykmeldt.fnr, sykmeldt.orgnummer)
+    val inserted = UnntaksvurderingTable.insertReturning(
+        listOf(UnntaksvurderingTable.uuid, UnntaksvurderingTable.createdAt),
+    ) {
         it[UnntaksvurderingTable.sykmeldtFnr] = sykmeldt.fnr
         it[UnntaksvurderingTable.organisasjonsnummer] = sykmeldt.orgnummer
         it[UnntaksvurderingTable.organisasjonsnavn] = sykmeldt.getOrganizationName()
         it[UnntaksvurderingTable.narmesteLederFnr] = narmesteLederFnr
         it[UnntaksvurderingTable.narmesteLederFullName] = narmesteLederFullName
-    }.single()[UnntaksvurderingTable.uuid]
+    }.single()
+    enqueueClosingOfForesporslerAnsweredByUnntak(
+        sykmeldtFnr = sykmeldt.fnr,
+        organisasjonsnummer = sykmeldt.orgnummer,
+        unntakCreatedAt = inserted[UnntaksvurderingTable.createdAt].toInstant(),
+    )
+    inserted[UnntaksvurderingTable.uuid]
 }
 
 suspend fun DatabaseInterface.findAllUnntaksvurderingerBy(

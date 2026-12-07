@@ -9,9 +9,11 @@ internal object SykmeldingsperiodeTable : Table("sykmeldingsperiode") {
     val id = javaUUID("id").databaseGenerated()
     val sykmeldtFnr = text("sykmeldt_fnr")
     val organisasjonsnummer = text("organisasjonsnummer")
+    val sykmeldingId = varchar("sykmelding_id", 64)
     val fom = date("fom")
     val tom = date("tom")
     val invalidatedAt = timestampWithTimeZone("invalidated_at").nullable()
+    val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
 
     override val primaryKey = PrimaryKey(id)
 }

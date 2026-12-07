@@ -25,6 +25,7 @@ import no.nav.syfo.varsel.budstikka.infrastructure.BudstikkaProducer
 import no.nav.syfo.varsel.budstikka.infrastructure.EVALUERINGS_PAAMINNELSE_EMAIL_HTML
 import no.nav.syfo.varsel.budstikka.infrastructure.EVALUERINGS_PAAMINNELSE_EMAIL_TITLE
 import no.nav.syfo.varsel.budstikka.infrastructure.EVALUERINGS_PAAMINNELSE_TEXT
+import no.nav.syfo.varsel.budstikka.infrastructure.FORESPORSEL_OM_PLAN_EMAIL_HTML
 import no.nav.syfo.varsel.budstikka.infrastructure.OPPFOLGINGSPLAN_CREATED_BUDSTIKKA_TEXT
 import no.nav.syfo.varsel.budstikka.infrastructure.OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_BUDSTIKKA_TEXT
 import no.nav.syfo.varsel.budstikka.infrastructure.OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_HTML
@@ -406,6 +407,117 @@ class BudstikkaProducerTest :
                         eventId = eventId,
                     )
                 }
+            }
+        }
+
+        describe("publishForesporselOmPlan") {
+            val eventId = UUID.fromString("3d6f0a52-8e41-4c1b-9b7e-5a2c4d6e8f01")
+            val foresporselUuid = UUID.fromString("7a2b4c6d-1e3f-4a5b-8c7d-9e0f1a2b3c4d")
+            val narmestelederId = UUID.fromString("9e629cad-a60c-464c-98ef-f30dd33f2da6")
+            val sykmeldtFnr = "00000000000"
+            val orgnummer = "999999999"
+
+            it("sends one Min side – arbeidsgiver oppgave with email to the narmeste leder") {
+                val expectedDispatch = Budstikka.arbeidsgivervarselCreate(
+                    eventId = EventId(eventId),
+                    reference = foresporselUuid.toString(),
+                    orgnummer = Orgnummer(orgnummer),
+                    recipient = Arbeidsgivervarsel.NarmesteLeder(
+                        sykmeldt = PersonIdentifier(sykmeldtFnr),
+                    ),
+                    htmlEmail = Arbeidsgivervarsel.HtmlEmailNotification(
+                        emailTitle = "Husk å lage oppfølgingsplan",
+                        emailHtmlBody = FORESPORSEL_OM_PLAN_EMAIL_HTML,
+                    ),
+                    sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
+                    text = "Den sykmeldte har bedt om en oppfølgingsplan",
+                    link = "$dineSykmeldteOversiktUrl/$narmestelederId",
+                    messageType = Arbeidsgivervarsel.MessageType.OPPGAVE,
+                    sendingWindow = SendingWindow.BUDSTIKKA_OPENING_HOURS,
+                )
+
+                assertDispatchIsSent(expectedDispatch) {
+                    producer.publishForesporselOmPlan(
+                        foresporselUuid = foresporselUuid,
+                        sykmeldtFnr = sykmeldtFnr,
+                        orgnummer = orgnummer,
+                        eventId = eventId,
+                        narmestelederId = narmestelederId,
+                    )
+                }
+            }
+
+            it("sends a Dine Sykmeldte notification that the sykmeldt asked for a plan") {
+                val expectedDispatch = Budstikka.dineSykmeldteVarselCreate(
+                    eventId = EventId(eventId),
+                    reference = foresporselUuid.toString(),
+                    sykmeldt = PersonIdentifier(sykmeldtFnr),
+                    orgnummer = Orgnummer(orgnummer),
+                    oppgavetype = Oppgavetype.OPPFOLGINGSPLAN_PAAMINNELSE,
+                    text = "Den sykmeldte har bedt om en oppfølgingsplan",
+                    sendingWindow = SendingWindow.ONGOING,
+                )
+
+                assertDispatchIsSent(expectedDispatch) {
+                    producer.publishForesporselOmPlanToDineSykmeldte(
+                        foresporselUuid = foresporselUuid,
+                        sykmeldtFnr = sykmeldtFnr,
+                        orgnummer = orgnummer,
+                        eventId = eventId,
+                    )
+                }
+            }
+
+            it("closes the Min side – arbeidsgiver oppgave with the reference, orgnummer and sakstype of the creation") {
+                val expectedDispatch = Budstikka.arbeidsgivervarselInactivate(
+                    eventId = EventId(eventId),
+                    reference = foresporselUuid.toString(),
+                    orgnummer = Orgnummer(orgnummer),
+                    sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
+                )
+
+                assertDispatchIsSent(expectedDispatch) {
+                    producer.publishForesporselOmPlanInactivation(
+                        foresporselUuid = foresporselUuid,
+                        orgnummer = orgnummer,
+                        eventId = eventId,
+                    )
+                }
+            }
+
+            it("closes the Dine Sykmeldte activity with the reference and sykmeldt of the creation") {
+                val expectedDispatch = Budstikka.dineSykmeldteVarselInactivate(
+                    eventId = EventId(eventId),
+                    reference = foresporselUuid.toString(),
+                    sykmeldt = PersonIdentifier(sykmeldtFnr),
+                )
+
+                assertDispatchIsSent(expectedDispatch) {
+                    producer.publishForesporselOmPlanInactivationToDineSykmeldte(
+                        foresporselUuid = foresporselUuid,
+                        sykmeldtFnr = sykmeldtFnr,
+                        eventId = eventId,
+                    )
+                }
+            }
+
+            it("uses the approved email content for a forespørsel om plan") {
+                val approvedForesporselContent = listOf(
+                    "Husk å lage oppfølgingsplan",
+                    "Du har en ansatt som er sykmeldt som har bedt om at det lages en oppfølgingsplan.",
+                    "Hjemmel: arbeidsmiljøloven § 4-6 (tilretteleggingsplikt), § 2-3 (medvirkningsplikt) og " +
+                        "folketrygdloven § 8-7a (oppfølgingsplan).",
+                    "Gjelder ikke alle sykefravær. Hvis den ansatte er tilbake innen kort tid eller det på annet vis er " +
+                        "åpenbart unødvendig, kan du se bort fra denne meldingen.",
+                )
+
+                approvedForesporselContent.forEach {
+                    FORESPORSEL_OM_PLAN_EMAIL_HTML shouldContain it
+                }
+                FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "fristen for å lage en oppfølgingsplan nærmer seg"
+                FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "https://"
+                FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "http://"
+                OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_HTML shouldNotContain "Hjemmel:"
             }
         }
     })

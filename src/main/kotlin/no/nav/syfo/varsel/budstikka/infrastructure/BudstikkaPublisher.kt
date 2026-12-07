@@ -37,4 +37,31 @@ interface BudstikkaPublisher {
         orgnummer: String,
         eventId: UUID,
     )
+
+    suspend fun publishForesporselOmPlan(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        orgnummer: String,
+        eventId: UUID,
+        narmestelederId: UUID,
+    )
+
+    suspend fun publishForesporselOmPlanToDineSykmeldte(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        orgnummer: String,
+        eventId: UUID,
+    )
+
+    suspend fun publishForesporselOmPlanInactivation(
+        foresporselUuid: UUID,
+        orgnummer: String,
+        eventId: UUID,
+    )
+
+    suspend fun publishForesporselOmPlanInactivationToDineSykmeldte(
+        foresporselUuid: UUID,
+        sykmeldtFnr: String,
+        eventId: UUID,
+    )
 }
