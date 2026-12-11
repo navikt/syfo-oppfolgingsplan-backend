@@ -8,21 +8,34 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import no.nav.syfo.TestDB
+import no.nav.syfo.application.database.exposedTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.migration.jdbc.MigrationUtils
 
 @Isolate
 class OppfolgingsplanSchemaTest :
     DescribeSpec({
+        fun schemaDrift(): List<String> = transaction(TestDB.database.exposedDatabase) {
+            MigrationUtils.statementsRequiredForDatabaseMigration(
+                OppfolgingsplanTable,
+                OppfolgingsplanUtkastTable,
+                withLogs = false,
+            )
+        }
+
         describe("oppfolgingsplan schema") {
             it("keeps the Exposed mappings aligned after removing the legacy outbox column") {
-                val drift = transaction(TestDB.database.exposedDatabase) {
-                    MigrationUtils.statementsRequiredForDatabaseMigration(
-                        OppfolgingsplanTable,
-                        OppfolgingsplanUtkastTable,
-                        withLogs = false,
-                    )
+                val drift = schemaDrift()
+
+                withClue("Oppfolgingsplan schema drift:\n${drift.joinToString("\n")}") {
+                    drift shouldBe emptyList()
                 }
+            }
+
+            it("keeps the Exposed mappings aligned after the sykmeldt and virksomhet lock is taken") {
+                TestDB.database.exposedTransaction { acquireSykmeldtVirksomhetLock("00000000000", "111111111") }
+
+                val drift = schemaDrift()
 
                 withClue("Oppfolgingsplan schema drift:\n${drift.joinToString("\n")}") {
                     drift shouldBe emptyList()

@@ -3,6 +3,8 @@ package no.nav.syfo.oppfolgingsplan.service
 import no.nav.syfo.application.database.DatabaseInterface
 import no.nav.syfo.application.exception.ApiErrorException
 import no.nav.syfo.dinesykmeldte.client.Sykmeldt
+import no.nav.syfo.oppfolgingsplan.db.AktivPlanOrUtkastExists
+import no.nav.syfo.oppfolgingsplan.db.PersistUnntaksvurderingResult
 import no.nav.syfo.oppfolgingsplan.db.domain.PersistedUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.db.domain.toUnntaksvurderingMetadata
 import no.nav.syfo.oppfolgingsplan.db.existsAktivPlanOrUtkast
@@ -23,19 +25,26 @@ class UnntaksvurderingService(
         narmesteLederFnr: String,
         sykmeldt: Sykmeldt,
     ): UUID {
+        // Answers before the PDL lookup when a plan or an utkast already exists.
         val existing = database.existsAktivPlanOrUtkast(sykmeldt.fnr, sykmeldt.orgnummer)
-
-        if (existing.aktivPlanExists) {
-            throw ApiErrorException.Conflict("Cannot create unntaksvurdering when an aktiv oppfolgingsplan exists")
-        }
-        if (existing.utkastExists) {
-            throw ApiErrorException.Conflict("Cannot create unntaksvurdering when an oppfolgingsplan utkast exists")
-        }
+        if (existing.blocksUnntak) throw existing.toConflict()
 
         val narmesteLederFullName = pdlService.getNameFor(narmesteLederFnr)
 
-        return database.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, narmesteLederFullName)
+        // A plan made during the lookup is caught when the unntak is stored under the lock.
+        return when (val result = database.persistUnntaksvurdering(narmesteLederFnr, sykmeldt, narmesteLederFullName)) {
+            is PersistUnntaksvurderingResult.Created -> result.uuid
+            is PersistUnntaksvurderingResult.NotAllowed -> throw result.existing.toConflict()
+        }
     }
+
+    private fun AktivPlanOrUtkastExists.toConflict() = ApiErrorException.Conflict(
+        if (aktivPlanExists) {
+            "Cannot create unntaksvurdering when an aktiv oppfolgingsplan exists"
+        } else {
+            "Cannot create unntaksvurdering when an oppfolgingsplan utkast exists"
+        },
+    )
 
     suspend fun getUnntaksvurderingerFor(
         sykmeldt: Sykmeldt,

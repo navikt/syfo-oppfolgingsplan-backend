@@ -41,14 +41,15 @@ import no.nav.syfo.isdialogmelding.IsDialogmeldingService
 import no.nav.syfo.isdialogmelding.client.IsDialogmeldingClient
 import no.nav.syfo.istilgangskontroll.IsTilgangskontrollService
 import no.nav.syfo.istilgangskontroll.client.IIsTilgangskontrollClient
+import no.nav.syfo.narmesteleder.client.FakeNarmestelederClient
 import no.nav.syfo.oppfolgingsplan.api.v1.registerApiV1
 import no.nav.syfo.oppfolgingsplan.db.OppfolgingsplanFinalizationRepository
 import no.nav.syfo.oppfolgingsplan.db.findAllUnntaksvurderingerBy
-import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.db.upsertOppfolgingsplanUtkast
 import no.nav.syfo.oppfolgingsplan.dto.ArbeidsgiverOppfolgingsplanOverviewResponse
 import no.nav.syfo.oppfolgingsplan.dto.GjeldendeStatus
 import no.nav.syfo.oppfolgingsplan.dto.MeldtAvRolle
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.SYNTHETIC_NARMESTE_LEDER_FNR
 import no.nav.syfo.oppfolgingsplan.service.SYNTHETIC_NARMESTE_LEDER_NAME
@@ -57,6 +58,7 @@ import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
 import no.nav.syfo.oppfolgingsplan.service.shouldNotContainSensitiveUnntaksvurderingData
 import no.nav.syfo.pdfgen.PdfGenService
 import no.nav.syfo.pdl.PdlService
+import no.nav.syfo.persistAllowedUnntaksvurdering
 import no.nav.syfo.persistOppfolgingsplan
 import no.nav.syfo.plugins.installContentNegotiation
 import no.nav.syfo.plugins.installStatusPages
@@ -131,6 +133,11 @@ class UnntaksvurderingApiV1Test :
                             isTilgangskontrollService = isTilgangskontrollServiceMock,
                             environment = environment,
                             sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                            foresporselOmPlanService = ForesporselOmPlanService(
+                                database = testDb,
+                                sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                                narmestelederClient = FakeNarmestelederClient(),
+                            ),
                         )
                     }
                 }
@@ -167,8 +174,8 @@ class UnntaksvurderingApiV1Test :
                     texasClientMock.defaultMocks(clientId = environment.syfoOppfolgingsplanFrontendClientId)
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
 
-                    val first = testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
-                    val second = testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    val first = testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    val second = testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
 
                     val response = client.get {
                         url("/api/v1/arbeidsgiver/$narmestelederId/oppfolgingsplaner/oversikt")
@@ -193,7 +200,7 @@ class UnntaksvurderingApiV1Test :
                     texasClientMock.defaultMocks(clientId = environment.syfoOppfolgingsplanFrontendClientId)
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
 
-                    testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
                     testDb.persistOppfolgingsplan(
                         defaultPersistedOppfolgingsplan().copy(narmesteLederId = narmestelederId),
                     )
@@ -215,7 +222,7 @@ class UnntaksvurderingApiV1Test :
                     texasClientMock.defaultMocks(clientId = environment.syfoOppfolgingsplanFrontendClientId)
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
 
-                    testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
                     testDb.upsertOppfolgingsplanUtkast(
                         narmesteLederFnr = pidInnlogetBruker,
                         sykmeldt = sykmeldt,
@@ -238,7 +245,7 @@ class UnntaksvurderingApiV1Test :
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
                     coEvery { pdlServiceMock.getNameFor(pidInnlogetBruker) } returns "Backfilled Navn"
 
-                    testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, null)
+                    testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, null)
 
                     val response = client.get {
                         url("/api/v1/arbeidsgiver/$narmestelederId/oppfolgingsplaner/oversikt")
@@ -258,7 +265,7 @@ class UnntaksvurderingApiV1Test :
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
                     coEvery { pdlServiceMock.getNameFor(pidInnlogetBruker) } returns null
 
-                    testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, null)
+                    testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, null)
 
                     val response = client.get {
                         url("/api/v1/arbeidsgiver/$narmestelederId/oppfolgingsplaner/oversikt")
@@ -275,7 +282,7 @@ class UnntaksvurderingApiV1Test :
                     texasClientMock.defaultMocks(clientId = environment.syfoOppfolgingsplanFrontendClientId)
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
 
-                    val uuid = testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    val uuid = testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
                     testDb.connection.use { connection ->
                         connection.prepareStatement("UPDATE unntaksvurdering SET skjult_fra = NOW() WHERE uuid = ?").use {
                             it.setObject(1, uuid)
@@ -378,6 +385,27 @@ class UnntaksvurderingApiV1Test :
                     testDb.persistOppfolgingsplan(
                         defaultPersistedOppfolgingsplan().copy(narmesteLederId = narmestelederId),
                     )
+
+                    val response = client.post {
+                        url("/api/v1/arbeidsgiver/$narmestelederId/unntaksvurderinger")
+                        bearerAuth("Bearer token")
+                    }
+
+                    response.status shouldBe HttpStatusCode.Conflict
+                    testDb.findAllUnntaksvurderingerBy(sykmeldt.fnr, sykmeldt.orgnummer) shouldBe emptyList()
+                }
+            }
+
+            it("responds with Conflict when a plan is made while the leder's name is looked up") {
+                withTestApplication {
+                    texasClientMock.defaultMocks(pidInnlogetBruker, clientId = environment.syfoOppfolgingsplanFrontendClientId)
+                    dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
+                    coEvery { pdlServiceMock.getNameFor(pidInnlogetBruker) } coAnswers {
+                        testDb.persistOppfolgingsplan(
+                            defaultPersistedOppfolgingsplan().copy(narmesteLederId = narmestelederId),
+                        )
+                        "Maren Hegna"
+                    }
 
                     val response = client.post {
                         url("/api/v1/arbeidsgiver/$narmestelederId/unntaksvurderinger")
@@ -541,7 +569,7 @@ class UnntaksvurderingApiV1Test :
                     dineSykmeldteHttpClientMock.defaultMocks(narmestelederId = narmestelederId)
                     coEvery { pdlServiceMock.getNameFor(pidInnlogetBruker) } returns "Maren Hegna"
 
-                    val existing = testDb.persistUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
+                    val existing = testDb.persistAllowedUnntaksvurdering(pidInnlogetBruker, sykmeldt, "Maren Hegna")
 
                     val response = client.post {
                         url("/api/v1/arbeidsgiver/$narmestelederId/unntaksvurderinger")

@@ -338,4 +338,36 @@ class SykmeldingsperiodeRepositoryTest :
                 earliestSykmeldingsperiode?.fom shouldBe LocalDate.of(2025, 5, 1)
             }
         }
+
+        describe("findSykefravaerStart") {
+            it("returns the first period of the continuous sykefravær, also when it ended more than 50 days ago") {
+                repository.storeSykmeldingsperioder(
+                    listOf(
+                        sykmeldingsperiodeToStore(
+                            sykmeldingId = "sykmelding-before-gap",
+                            fom = LocalDate.of(2025, 1, 1),
+                            tom = LocalDate.of(2025, 1, 31),
+                        ),
+                        sykmeldingsperiodeToStore(
+                            sykmeldingId = "sykmelding-outside-lookback",
+                            fom = LocalDate.of(2025, 4, 20),
+                            tom = LocalDate.of(2025, 4, 30),
+                        ),
+                        sykmeldingsperiodeToStore(
+                            sykmeldingId = "sykmelding-active",
+                            fom = LocalDate.of(2025, 5, 1),
+                            tom = LocalDate.of(2025, 6, 30),
+                        ),
+                    ),
+                )
+
+                val sykefravaerStart = repository.findSykefravaerStart(
+                    sykmeldtFnr = sykmeldtFnr,
+                    organisasjonsnummer = organisasjonsnummer,
+                    today = today,
+                )
+
+                sykefravaerStart?.fom shouldBe LocalDate.of(2025, 4, 20)
+            }
+        }
     })

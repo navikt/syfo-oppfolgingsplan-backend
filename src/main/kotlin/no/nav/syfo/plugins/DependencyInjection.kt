@@ -45,16 +45,22 @@ import no.nav.syfo.narmesteleder.client.NarmestelederClient
 import no.nav.syfo.oppfolgingsplan.db.EvalueringspaaminnelseSourceRepository
 import no.nav.syfo.oppfolgingsplan.db.OppfolgingsplanFinalizationRepository
 import no.nav.syfo.oppfolgingsplan.outbox.DineSykmeldteEvalueringspaaminnelseHandler
+import no.nav.syfo.oppfolgingsplan.outbox.ForesporselOmPlanDineSykmeldteInactivationOutboxHandler
+import no.nav.syfo.oppfolgingsplan.outbox.ForesporselOmPlanDineSykmeldteOutboxHandler
+import no.nav.syfo.oppfolgingsplan.outbox.ForesporselOmPlanMinSideArbeidsgiverInactivationOutboxHandler
+import no.nav.syfo.oppfolgingsplan.outbox.ForesporselOmPlanMinSideArbeidsgiverOutboxHandler
 import no.nav.syfo.oppfolgingsplan.outbox.MinSideArbeidsgiverEvalueringspaaminnelseHandler
 import no.nav.syfo.oppfolgingsplan.outbox.OppfolgingsplanCreatedOutboxHandler
 import no.nav.syfo.oppfolgingsplan.outbox.OppfolgingsplanOutboxMessageType
 import no.nav.syfo.oppfolgingsplan.outbox.OpprettOppfolgingsplanPaaminnelseArbeidsgiverOutboxHandler
 import no.nav.syfo.oppfolgingsplan.outbox.OpprettOppfolgingsplanPaaminnelseDineSykmeldteOutboxHandler
 import no.nav.syfo.oppfolgingsplan.service.EvalueringspaaminnelseEligibilityService
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.OpprettOppfolgingsplanPaaminnelseService
 import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
 import no.nav.syfo.oppfolgingsplan.task.CleanupUtkastTask
+import no.nav.syfo.oppfolgingsplan.task.SoftDeleteForesporslerOmPlanTask
 import no.nav.syfo.oppfolgingsplan.task.SoftDeleteOppfolgingsplanerTask
 import no.nav.syfo.oppfolgingsplan.task.SoftDeleteUnntaksvurderingerTask
 import no.nav.syfo.pdfgen.PdfGenService
@@ -252,6 +258,13 @@ private fun servicesModule() = module {
         )
     }
     single { OpprettOppfolgingsplanPaaminnelseService(database = get(), sykmeldingsperiodeRepository = get()) }
+    single {
+        ForesporselOmPlanService(
+            database = get(),
+            sykmeldingsperiodeRepository = get(),
+            narmestelederClient = get(),
+        )
+    }
     single { PdfGenService(get(), get()) }
     single { SendOppfolgingsplanTask(get(), get()) }
     single { CleanupUtkastTask(get(), get()) }
@@ -284,6 +297,23 @@ private fun servicesModule() = module {
         )
     }
     single {
+        ForesporselOmPlanMinSideArbeidsgiverOutboxHandler(
+            database = get(),
+            foresporselOmPlanService = get(),
+            narmestelederClient = get(),
+            publisher = get(),
+        )
+    }
+    single {
+        ForesporselOmPlanDineSykmeldteOutboxHandler(
+            database = get(),
+            foresporselOmPlanService = get(),
+            publisher = get(),
+        )
+    }
+    single { ForesporselOmPlanMinSideArbeidsgiverInactivationOutboxHandler(database = get(), publisher = get()) }
+    single { ForesporselOmPlanDineSykmeldteInactivationOutboxHandler(database = get(), publisher = get()) }
+    single {
         OutboxWorker(
             database = get(),
             handlers = listOf(
@@ -292,6 +322,10 @@ private fun servicesModule() = module {
                 get<OpprettOppfolgingsplanPaaminnelseArbeidsgiverOutboxHandler>(),
                 get<OpprettOppfolgingsplanPaaminnelseDineSykmeldteOutboxHandler>(),
                 get<DineSykmeldteEvalueringspaaminnelseHandler>(),
+                get<ForesporselOmPlanMinSideArbeidsgiverOutboxHandler>(),
+                get<ForesporselOmPlanDineSykmeldteOutboxHandler>(),
+                get<ForesporselOmPlanMinSideArbeidsgiverInactivationOutboxHandler>(),
+                get<ForesporselOmPlanDineSykmeldteInactivationOutboxHandler>(),
             ),
             observedMessageTypes = OppfolgingsplanOutboxMessageType.entries,
         )
@@ -322,6 +356,22 @@ private fun servicesModule() = module {
                     messageType = OppfolgingsplanOutboxMessageType.EVALUERING_PAAMINNELSE_DINE_SYKMELDTE,
                     retention = Duration.ofDays(90),
                 ),
+                OutboxRetentionPolicy(
+                    messageType = OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_MIN_SIDE_ARBEIDSGIVER,
+                    retention = Duration.ofDays(90),
+                ),
+                OutboxRetentionPolicy(
+                    messageType = OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_DINE_SYKMELDTE,
+                    retention = Duration.ofDays(90),
+                ),
+                OutboxRetentionPolicy(
+                    messageType = OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_MIN_SIDE_ARBEIDSGIVER_INACTIVATION,
+                    retention = Duration.ofDays(90),
+                ),
+                OutboxRetentionPolicy(
+                    messageType = OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_DINE_SYKMELDTE_INACTIVATION,
+                    retention = Duration.ofDays(90),
+                ),
             ),
         )
     }
@@ -337,6 +387,13 @@ private fun servicesModule() = module {
             leaderElection = get(),
             unntaksvurderingService = get(),
             interval = SoftDeleteUnntaksvurderingerTask.intervalForEnvironment(isProdEnv()),
+        )
+    }
+    single {
+        SoftDeleteForesporslerOmPlanTask(
+            leaderElection = get(),
+            foresporselOmPlanService = get(),
+            interval = SoftDeleteForesporslerOmPlanTask.intervalForEnvironment(isProdEnv()),
         )
     }
     single { SykmeldingsperiodeRepository(get()) }

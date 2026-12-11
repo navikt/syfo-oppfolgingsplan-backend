@@ -3,9 +3,13 @@ package no.nav.syfo
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import io.kotest.matchers.types.shouldBeInstanceOf
 import no.nav.syfo.application.database.DatabaseInterface
+import no.nav.syfo.dinesykmeldte.client.Sykmeldt
+import no.nav.syfo.oppfolgingsplan.db.PersistUnntaksvurderingResult
 import no.nav.syfo.oppfolgingsplan.db.domain.PersistedOppfolgingsplan
 import no.nav.syfo.oppfolgingsplan.db.domain.PersistedOppfolgingsplanUtkast
+import no.nav.syfo.oppfolgingsplan.db.persistUnntaksvurdering
 import no.nav.syfo.oppfolgingsplan.db.toOppfolgingsplanUtkastDTO
 import no.nav.syfo.oppfolgingsplan.dto.formsnapshot.toJsonString
 import org.flywaydb.core.Flyway
@@ -37,7 +41,8 @@ class TestDatabase(
                 jdbcUrl = connectionName
                 username = dbUsername
                 password = dbPassword
-                maximumPoolSize = 4
+                // Lock race tests hold one connection with the lock, three waiting requests and one poll.
+                maximumPoolSize = 6
                 minimumIdle = 1
                 isAutoCommit = false
                 connectionTimeout = 10_000
@@ -97,6 +102,7 @@ class TestDB private constructor() {
                     DELETE FROM outbox;
                     DELETE FROM unntaksvurdering;
                     DELETE FROM paaminnelse;
+                    DELETE FROM foresporsel_om_plan;
                     DELETE FROM sykmeldingsperiode;
                     DELETE FROM oppfolgingsplan_utkast;
                     DELETE FROM oppfolgingsplan;
@@ -263,6 +269,34 @@ fun DatabaseInterface.findOppfolgingsplanUtkastByNarmesteLederId(
             resultSet.toOppfolgingsplanUtkastDTO()
         } else {
             null
+        }
+    }
+}
+
+/** Stores an unntak through the production path and fails the test when a plan or an utkast blocks it. */
+suspend fun DatabaseInterface.persistAllowedUnntaksvurdering(
+    narmesteLederFnr: String,
+    sykmeldt: Sykmeldt,
+    narmesteLederFullName: String?,
+): UUID = persistUnntaksvurdering(narmesteLederFnr, sykmeldt, narmesteLederFullName)
+    .shouldBeInstanceOf<PersistUnntaksvurderingResult.Created>()
+    .uuid
+
+/** How many other backends run a statement matching [queryPattern] and wait for a lock held by a concurrent transaction. */
+fun DatabaseInterface.countWaitingForLock(queryPattern: String): Int = connection.use { connection ->
+    connection.prepareStatement(
+        """
+        SELECT COUNT(*)
+        FROM pg_stat_activity
+        WHERE pid <> pg_backend_pid()
+          AND wait_event_type = 'Lock'
+          AND query ILIKE ?
+        """.trimIndent(),
+    ).use { statement ->
+        statement.setString(1, queryPattern)
+        statement.executeQuery().use { resultSet ->
+            resultSet.next()
+            resultSet.getInt(1)
         }
     }
 }

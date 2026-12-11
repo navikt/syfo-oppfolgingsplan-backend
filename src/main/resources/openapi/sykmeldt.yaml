@@ -9,7 +9,8 @@ info:
     Token må være utstedt til `syfo-oppfolgingsplan-frontend`.
     
     ## Autorisasjon
-    Innlogget bruker kan kun se oppfølgingsplaner som tilhører seg selv.
+    Innlogget bruker kan kun se oppfølgingsplaner som tilhører seg selv, og kan bare be om en
+    oppfølgingsplan hos en virksomhet der brukeren har aktiv sykmelding.
   version: "1.0.0"
   contact:
     name: Kildekode (GitHub)
@@ -32,6 +33,7 @@ paths:
       description: |
         Returnerer ferdigstilte planer og synlige unntaksvurderinger gruppert per virksomhet.
         Hendelsene er sortert nyeste først, slik at første hendelse er gjeldende for virksomheten.
+        Virksomheter med aktiv sykmelding uten hendelser kommer sist, uten organisasjonsnavn.
         Arbeidsgivers utkast eksponeres ikke.
       operationId: getSykmeldtOppfolgingsplanOversikt
       security:
@@ -47,6 +49,104 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/sykmeldt/oppfolgingsplaner/foresporsel:
+    post:
+      tags:
+        - Oppfølgingsplan
+      summary: Be nærmeste leder om å lage en oppfølgingsplan
+      description: |
+        Lagrer en forespørsel og varsler nærmeste leder med en oppgave på Min side – arbeidsgiver, med e-post og
+        med en aktivitet i Dine sykmeldte. Oppgaven og aktiviteten lukkes når lederen lager en plan, eller når
+        lederen melder et unntak etter at forespørselen ble laget.
+        En forespørsel teller fra det siste av to tidspunkter: da det sammenhengende sykefraværet hos
+        virksomheten startet, og da nærmeste leder sist meldte et synlig unntak der. Sykmeldt kan be om plan
+        når ingen forespørsel teller, altså én gang per sykefravær og på nytt etter hvert nytt synlig unntak.
+        Et døgn uten sykmelding starter et nytt sykefravær. Et nytt kall mens en forespørsel teller, svarer 204
+        uten å lagre eller varsle på nytt så lenge vilkårene under fortsatt er oppfylt; ellers svarer det 403,
+        404 eller 409. En skjult forespørsel teller også, men den vises ikke og varsles ikke.
+        Varselet sendes asynkront, så e-posten kan komme senere enn kallet.
+
+        Krever aktiv sykmelding hos virksomheten, at nyeste hendelse der ikke er en ferdigstilt plan, og
+        en registrert nærmeste leder.
+      operationId: postSykmeldtForesporselOmPlan
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForesporselOmPlanRequest'
+      responses:
+        '204':
+          description: Forespørselen er lagret, eller en tidligere forespørsel teller fortsatt
+        '400':
+          description: |
+            `BAD_REQUEST` når kroppen mangler `organisasjonsnummer`, eller når det ikke er ni sifre.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                status:
+                  value: 400
+                  description: "Bad Request"
+                type: BAD_REQUEST
+                message: "Invalid organisasjonsnummer"
+                timestamp: "2025-11-28T12:00:00Z"
+                path: "/api/v1/sykmeldt/oppfolgingsplaner/foresporsel"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: |
+            `AUTHORIZATION_ERROR` når sykmeldt ikke har aktiv sykmelding hos virksomheten, eller når kalleren ikke
+            har tilgang til endepunktet. Ingenting lagres.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                status:
+                  value: 403
+                  description: "Forbidden"
+                type: AUTHORIZATION_ERROR
+                message: "Cannot create foresporsel om plan for sykmeldt without active sykmelding at the virksomhet"
+                timestamp: "2025-11-28T12:00:00Z"
+                path: "/api/v1/sykmeldt/oppfolgingsplaner/foresporsel"
+        '404':
+          description: |
+            `NARMESTE_LEDER_NOT_FOUND` når sykmeldt ikke har nærmeste leder hos virksomheten, også ved et
+            gjentatt kall; da lagres ingenting. Oversikten gir da kanBeOmPlan false, så svaret kommer normalt
+            bare når lederen er fjernet etter at oversikten ble hentet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                status:
+                  value: 404
+                  description: "Not Found"
+                type: NARMESTE_LEDER_NOT_FOUND
+                message: "Could not find narmeste leder"
+                timestamp: "2025-11-28T12:00:00Z"
+                path: "/api/v1/sykmeldt/oppfolgingsplaner/foresporsel"
+        '409':
+          description: Sykmeldt har en aktiv oppfølgingsplan hos virksomheten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                status:
+                  value: 409
+                  description: "Conflict"
+                type: CONFLICT
+                message: "Cannot create foresporsel om plan when an aktiv oppfolgingsplan exists"
+                timestamp: "2025-11-28T12:00:00Z"
+                path: "/api/v1/sykmeldt/oppfolgingsplaner/foresporsel"
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -140,7 +240,9 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
           example:
-            status: 400
+            status:
+              value: 400
+              description: "Bad Request"
             type: BAD_REQUEST
             message: "Invalid UUID format"
             timestamp: "2025-11-28T12:00:00Z"
@@ -153,7 +255,9 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
           example:
-            status: 401
+            status:
+              value: 401
+              description: "Unauthorized"
             type: AUTHENTICATION_ERROR
             message: "Token is not active"
             timestamp: "2025-11-28T12:00:00Z"
@@ -166,7 +270,9 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
           example:
-            status: 403
+            status:
+              value: 403
+              description: "Forbidden"
             type: AUTHORIZATION_ERROR
             message: "Caller is not authorized for this endpoint"
             timestamp: "2025-11-28T12:00:00Z"
@@ -179,7 +285,9 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
           example:
-            status: 404
+            status:
+              value: 404
+              description: "Not Found"
             type: NOT_FOUND
             message: "Oppfolgingsplan not found"
             timestamp: "2025-11-28T12:00:00Z"
@@ -192,7 +300,9 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
           example:
-            status: 500
+            status:
+              value: 500
+              description: "Internal Server Error"
             type: INTERNAL_SERVER_ERROR
             message: "An unexpected error occurred"
             timestamp: "2025-11-28T12:00:00Z"
@@ -208,9 +318,18 @@ components:
         - timestamp
       properties:
         status:
-          type: integer
-          description: HTTP status code
-          example: 400
+          type: object
+          description: HTTP-status med kode og beskrivelse
+          required:
+            - value
+            - description
+          properties:
+            value:
+              type: integer
+              example: 400
+            description:
+              type: string
+              example: "Bad Request"
         type:
           type: string
           enum:
@@ -224,6 +343,7 @@ components:
             - PLAN_NOT_FOUND
             - SYKMELDT_NOT_FOUND
             - CONFLICT
+            - NARMESTE_LEDER_NOT_FOUND
           description: Feiltype for maskinell håndtering
         message:
           type: string
@@ -245,7 +365,9 @@ components:
       properties:
         virksomheter:
           type: array
-          description: Virksomheter med minst én ferdigstilt plan eller synlig unntaksvurdering, sortert etter nyeste hendelse.
+          description: >
+            Virksomheter med minst én ferdigstilt plan eller synlig unntaksvurdering, sortert etter nyeste hendelse,
+            etterfulgt av virksomheter med aktiv sykmelding uten hendelser.
           items:
             $ref: '#/components/schemas/SykmeldtVirksomhetsoversikt'
         virksomhetsnumreMedAktivSykmelding:
@@ -260,6 +382,7 @@ components:
       required:
         - virksomhet
         - oppfolgingsplanhendelser
+        - foresporselOmPlan
       properties:
         virksomhet:
           $ref: '#/components/schemas/OrganizationDetails'
@@ -270,6 +393,41 @@ components:
             sortert nyeste først. Første hendelse er gjeldende. Utkast inngår aldri.
           items:
             $ref: '#/components/schemas/SykmeldtOppfolgingsplanhendelse'
+        foresporselOmPlan:
+          $ref: '#/components/schemas/ForesporselOmPlan'
+
+    ForesporselOmPlan:
+      type: object
+      description: >
+        Om sykmeldt kan be nærmeste leder om en oppfølgingsplan hos virksomheten. kanBeOmPlan er false
+        når nyeste hendelse er en ferdigstilt plan,
+        og når sykmeldt ikke har en registrert nærmeste leder hos virksomheten. Feiler oppslaget av lederen,
+        eller tar det mer enn 2 sekunder, er kanBeOmPlan også false.
+      required:
+        - kanBeOmPlan
+        - opprettetTidspunkt
+      properties:
+        kanBeOmPlan:
+          type: boolean
+        opprettetTidspunkt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            Når sykmeldt ba om plan, for forespørselen som teller nå (se POST /foresporsel), ikke når varselet
+            ble sendt. Feltet er satt også når nyeste hendelse er en ferdigstilt plan. Null når ingen forespørsel
+            teller, for eksempel etter et nytt synlig unntak, og når forespørselen er skjult.
+          example: "2026-01-22T12:33:00Z"
+
+    ForesporselOmPlanRequest:
+      type: object
+      required:
+        - organisasjonsnummer
+      properties:
+        organisasjonsnummer:
+          type: string
+          pattern: '^\d{9}$'
+          example: "123456789"
 
     SykmeldtOppfolgingsplanhendelse:
       oneOf:
@@ -457,6 +615,7 @@ components:
       type: object
       required:
         - orgNumber
+        - orgName
       properties:
         orgNumber:
           type: string
@@ -465,7 +624,7 @@ components:
         orgName:
           type: string
           nullable: true
-          description: Navn på organisasjonen
+          description: Navn på organisasjonen. Null når navnet ikke er kjent.
           example: "Bedrift AS"
 
     EmployeeDetails:

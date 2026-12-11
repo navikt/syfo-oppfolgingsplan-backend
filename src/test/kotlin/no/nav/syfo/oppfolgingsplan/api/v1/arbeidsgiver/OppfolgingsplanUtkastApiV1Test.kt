@@ -41,11 +41,13 @@ import no.nav.syfo.isdialogmelding.IsDialogmeldingService
 import no.nav.syfo.isdialogmelding.client.IsDialogmeldingClient
 import no.nav.syfo.istilgangskontroll.IsTilgangskontrollService
 import no.nav.syfo.istilgangskontroll.client.IIsTilgangskontrollClient
+import no.nav.syfo.narmesteleder.client.FakeNarmestelederClient
 import no.nav.syfo.oppfolgingsplan.api.v1.registerApiV1
 import no.nav.syfo.oppfolgingsplan.db.OppfolgingsplanFinalizationRepository
 import no.nav.syfo.oppfolgingsplan.db.findOppfolgingsplanUtkastBy
 import no.nav.syfo.oppfolgingsplan.db.upsertOppfolgingsplanUtkast
 import no.nav.syfo.oppfolgingsplan.dto.OppfolgingsplanUtkastResponse
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.pdfgen.PdfGenService
 import no.nav.syfo.pdfgen.client.PdfGenClient
@@ -120,6 +122,11 @@ class OppfolgingsplanUtkastApiV1Test :
                             isTilgangskontrollService = isTilgangskontrollServiceMock,
                             environment = environment,
                             sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                            foresporselOmPlanService = ForesporselOmPlanService(
+                                database = testDb,
+                                sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                                narmestelederClient = FakeNarmestelederClient(),
+                            ),
                         )
                     }
                 }

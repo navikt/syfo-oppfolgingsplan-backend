@@ -4,11 +4,16 @@ import no.nav.syfo.application.database.DatabaseInterface
 import no.nav.syfo.application.database.exposedTransaction
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.statements.StatementType
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 
 data class AktivPlanOrUtkastExists(
     val aktivPlanExists: Boolean,
     val utkastExists: Boolean,
-)
+) {
+    /** The leder can only report an unntak when neither a plan nor an utkast exists. */
+    val blocksUnntak: Boolean
+        get() = aktivPlanExists || utkastExists
+}
 
 /**
  * Existence check without loading rows. Mirrors the visibility rules of
@@ -19,6 +24,13 @@ suspend fun DatabaseInterface.existsAktivPlanOrUtkast(
     sykmeldtFnr: String,
     organisasjonsnummer: String,
 ): AktivPlanOrUtkastExists = exposedTransaction(readOnly = true) {
+    aktivPlanOrUtkastExists(sykmeldtFnr, organisasjonsnummer)
+}
+
+internal fun JdbcTransaction.aktivPlanOrUtkastExists(
+    sykmeldtFnr: String,
+    organisasjonsnummer: String,
+): AktivPlanOrUtkastExists {
     val statement = """
         SELECT
             EXISTS (
@@ -37,7 +49,7 @@ suspend fun DatabaseInterface.existsAktivPlanOrUtkast(
             ) AS utkast_exists
     """.trimIndent()
 
-    exec(
+    return exec(
         stmt = statement,
         args = listOf(
             TextColumnType() to sykmeldtFnr,
