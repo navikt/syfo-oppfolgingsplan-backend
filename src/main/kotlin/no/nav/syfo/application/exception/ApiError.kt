@@ -14,6 +14,7 @@ enum class ErrorType {
     PLAN_NOT_FOUND,
     SYKMELDT_NOT_FOUND,
     CONFLICT,
+    NARMESTE_LEDER_NOT_FOUND,
 }
 
 data class ApiError(

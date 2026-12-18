@@ -7,6 +7,7 @@ import no.nav.syfo.application.outbox.OutboxRetentionTask
 import no.nav.syfo.application.outbox.OutboxTask
 import no.nav.syfo.dokumentporten.SendOppfolgingsplanTask
 import no.nav.syfo.oppfolgingsplan.task.CleanupUtkastTask
+import no.nav.syfo.oppfolgingsplan.task.SoftDeleteForesporslerOmPlanTask
 import no.nav.syfo.oppfolgingsplan.task.SoftDeleteOppfolgingsplanerTask
 import no.nav.syfo.oppfolgingsplan.task.SoftDeleteUnntaksvurderingerTask
 import no.nav.syfo.sykmelding.kafka.SykmeldingsperiodeConsumer
@@ -19,6 +20,7 @@ fun Application.configureBackgroundTasks() {
     val outboxRetentionTask by inject<OutboxRetentionTask>()
     val softDeleteOppfolgingsplanerTask by inject<SoftDeleteOppfolgingsplanerTask>()
     val softDeleteUnntaksvurderingerTask by inject<SoftDeleteUnntaksvurderingerTask>()
+    val softDeleteForesporslerOmPlanTask by inject<SoftDeleteForesporslerOmPlanTask>()
     val sykmeldingsperiodeConsumer by inject<SykmeldingsperiodeConsumer>()
 
     val sendDialogTaskJob = launch { sendDialogTask.runTask() }
@@ -27,6 +29,7 @@ fun Application.configureBackgroundTasks() {
     val outboxRetentionTaskJob = launch { outboxRetentionTask.runTask() }
     val softDeleteOppfolgingsplanerTaskJob = launch { softDeleteOppfolgingsplanerTask.runTask() }
     val softDeleteUnntaksvurderingerTaskJob = launch { softDeleteUnntaksvurderingerTask.runTask() }
+    val softDeleteForesporslerOmPlanTaskJob = launch { softDeleteForesporslerOmPlanTask.runTask() }
     val sykmeldingsperiodeConsumerJob = launch { sykmeldingsperiodeConsumer.runConsumer() }
     monitor.subscribe(ApplicationStopping) {
         sykmeldingsperiodeConsumer.stop()
@@ -36,6 +39,7 @@ fun Application.configureBackgroundTasks() {
         outboxRetentionTaskJob.cancel()
         softDeleteOppfolgingsplanerTaskJob.cancel()
         softDeleteUnntaksvurderingerTaskJob.cancel()
+        softDeleteForesporslerOmPlanTaskJob.cancel()
         sykmeldingsperiodeConsumerJob.cancel()
     }
 }

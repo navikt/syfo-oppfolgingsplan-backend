@@ -24,8 +24,10 @@ import no.nav.syfo.isdialogmelding.IsDialogmeldingService
 import no.nav.syfo.isdialogmelding.client.IsDialogmeldingClient
 import no.nav.syfo.istilgangskontroll.IsTilgangskontrollService
 import no.nav.syfo.istilgangskontroll.client.IIsTilgangskontrollClient
+import no.nav.syfo.narmesteleder.client.FakeNarmestelederClient
 import no.nav.syfo.oppfolgingsplan.api.v1.registerApiV1
 import no.nav.syfo.oppfolgingsplan.db.OppfolgingsplanFinalizationRepository
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.oppfolgingsplan.service.UnntaksvurderingService
 import no.nav.syfo.pdfgen.PdfGenService
@@ -92,6 +94,11 @@ class VeilederApiV1TestFixture {
                         isTilgangskontrollService = isTilgangskontrollServiceMock,
                         environment = this@VeilederApiV1TestFixture.environment,
                         sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                        foresporselOmPlanService = ForesporselOmPlanService(
+                            database = testDb,
+                            sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                            narmestelederClient = FakeNarmestelederClient(),
+                        ),
                     )
                 }
             }

@@ -51,6 +51,7 @@ import no.nav.syfo.isdialogmelding.IsDialogmeldingService
 import no.nav.syfo.isdialogmelding.client.IsDialogmeldingClient
 import no.nav.syfo.istilgangskontroll.IsTilgangskontrollService
 import no.nav.syfo.istilgangskontroll.client.IIsTilgangskontrollClient
+import no.nav.syfo.narmesteleder.client.FakeNarmestelederClient
 import no.nav.syfo.oppfolgingsplan.api.v1.registerApiV1
 import no.nav.syfo.oppfolgingsplan.db.OppfolgingsplanFinalizationRepository
 import no.nav.syfo.oppfolgingsplan.db.findAllOppfolgingsplanerBy
@@ -61,6 +62,7 @@ import no.nav.syfo.oppfolgingsplan.dto.DelMedLegeResponse
 import no.nav.syfo.oppfolgingsplan.dto.DelMedVeilederResponse
 import no.nav.syfo.oppfolgingsplan.dto.OppfolgingsplanResponse
 import no.nav.syfo.oppfolgingsplan.outbox.OppfolgingsplanOutboxMessageType
+import no.nav.syfo.oppfolgingsplan.service.ForesporselOmPlanService
 import no.nav.syfo.oppfolgingsplan.service.OppfolgingsplanService
 import no.nav.syfo.pdfgen.PdfGenService
 import no.nav.syfo.pdl.PdlService
@@ -142,6 +144,11 @@ class OppfolgingsplanApiV1Test :
                             isTilgangskontrollService = isTilgangskontrollServiceMock,
                             environment = environment,
                             sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                            foresporselOmPlanService = ForesporselOmPlanService(
+                                database = testDb,
+                                sykmeldingsperiodeRepository = SykmeldingsperiodeRepository(testDb),
+                                narmestelederClient = FakeNarmestelederClient(),
+                            ),
                         )
                     }
                 }

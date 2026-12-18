@@ -16,6 +16,17 @@ data class SykmeldtOppfolgingsplanOverviewResponse(
 data class SykmeldtVirksomhetsoversikt(
     val virksomhet: OrganizationDetails,
     val oppfolgingsplanhendelser: List<SykmeldtOppfolgingsplanHendelse>,
+    val foresporselOmPlan: ForesporselOmPlanStatus,
+)
+
+data class ForesporselOmPlanStatus(
+    val kanBeOmPlan: Boolean,
+    /** When the sykmeldt asked for a plan, not when the varsel was sent. */
+    val opprettetTidspunkt: Instant?,
+)
+
+data class ForesporselOmPlanRequest(
+    val organisasjonsnummer: String,
 )
 
 @JsonTypeInfo(
