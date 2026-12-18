@@ -25,32 +25,43 @@ val EVALUERINGS_PAAMINNELSE_EMAIL_HTML = """
     </table>
 """.trimIndent()
 
+private const val AVTAL_EN_PRAT = "Du trenger ikke ha alle svarene klare. Avtal en prat hvor dere sammen finner ut om noen arbeidsoppgaver er mulig å gjøre i sykmeldingsperioden."
+
 const val OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_TITLE = "Start oppfølgingsplan"
 val OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_HTML = startOppfolgingsplanEmailHtml(
     title = OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_TITLE,
-    introduction = "Du har en ansatt som er sykmeldt hvor fristen for å lage en oppfølgingsplan nærmer seg.",
+    introduction = listOf(
+        "Du har en ansatt som er sykmeldt hvor fristen for å lage en oppfølgingsplan nærmer seg.",
+        AVTAL_EN_PRAT,
+        "Jo tidligere dere gjør dette desto lettere er det for mange å komme tilbake i jobb og at langvarig fravær forebygges.",
+    ),
+    loginStep = "Logg inn på Min side – arbeidsgiver.",
+    notificationStep = "🔔 Klikk på bjella. Der finner du meldingen om å lage oppfølgingsplan (evt. meld fra at det ikke er behov nå).",
 )
 
 const val FORESPORSEL_OM_PLAN_EMAIL_TITLE = "Husk å lage oppfølgingsplan"
 val FORESPORSEL_OM_PLAN_EMAIL_HTML = startOppfolgingsplanEmailHtml(
     title = FORESPORSEL_OM_PLAN_EMAIL_TITLE,
-    introduction = "Du har en ansatt som er sykmeldt som har bedt om at det lages en oppfølgingsplan.",
+    introduction = listOf(
+        "Du har en ansatt som er sykmeldt, og som vil ha en oppfølgingsplan.",
+        AVTAL_EN_PRAT,
+    ),
+    loginStep = "Logg inn på Min side – arbeidsgiver hos Nav.",
+    notificationStep = "🔔 Klikk på bjella. Der finner du oppgaven om å lage oppfølgingsplanen.",
     hjemmel = listOf(
         "Hjemmel: arbeidsmiljøloven § 4-6 (tilretteleggingsplikt), § 2-3 (medvirkningsplikt) og folketrygdloven § 8-7a (oppfølgingsplan).",
         "Gjelder ikke alle sykefravær. Hvis den ansatte er tilbake innen kort tid eller det på annet vis er åpenbart unødvendig, kan du se bort fra denne meldingen.",
     ),
 )
 
-/**
- * Shared template for emails that ask the leder to start an oppfølgingsplan. The emails differ only
- * in title, first paragraph and hjemmel text.
- */
 private fun startOppfolgingsplanEmailHtml(
     title: String,
-    introduction: String,
+    introduction: List<String>,
+    loginStep: String,
+    notificationStep: String,
     hjemmel: List<String> = emptyList(),
 ): String {
-    val content = """
+    val header = """
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width: 100%; max-width: 640px; margin: 0 auto; border: 1px solid #d8d8d8; border-radius: 8px; background-color: #ffffff; color: #262626; font-family: Arial, sans-serif;">
           <tbody>
             <tr>
@@ -62,19 +73,22 @@ private fun startOppfolgingsplanEmailHtml(
             <tr>
               <td style="padding: 32px; font-size: 18px; line-height: 1.5;">
                 <p style="margin: 0 0 24px;">Hei,</p>
-                <p style="margin: 0 0 24px;">$introduction</p>
-                <p style="margin: 0 0 24px;">Du trenger ikke ha alle svarene klare. Avtal en prat hvor dere sammen finner ut om noen arbeidsoppgaver er mulig å gjøre i sykmeldingsperioden.</p>
-                <p style="margin: 0 0 32px;">Jo tidligere dere gjør dette desto lettere er det for mange å komme tilbake i jobb og at langvarig fravær forebygges.</p>
+    """.trimIndent()
+    val introductionParagraphs = introduction.mapIndexed { index, text ->
+        val margin = if (index == introduction.lastIndex) "32px" else "24px"
+        """        <p style="margin: 0 0 $margin;">$text</p>"""
+    }
+    val instructions = """
                 <p style="margin: 0 0 16px; font-weight: 700;">Slik gjør du det:</p>
                 <ol style="margin: 0 0 24px; padding-left: 28px;">
-                  <li style="margin: 0 0 12px;">Logg inn på Min side – arbeidsgiver.</li>
-                  <li style="margin: 0;">🔔 Klikk på bjella. Der finner du meldingen om å lage oppfølgingsplan (evt. meld fra at det ikke er behov nå).</li>
+                  <li style="margin: 0 0 12px;">$loginStep</li>
+                  <li style="margin: 0;">$notificationStep</li>
                 </ol>
                 <hr style="margin: 0 0 24px; border: 0; border-top: 1px solid #d8d8d8;">
                 <p style="margin: 0 0 20px;">Har du spørsmål? Ring oss på 55 55 33 36.</p>
                 <p style="margin: 0 0 20px;">Du kan ikke svare på denne meldingen.</p>
                 <p style="margin: 0;">Vennlig hilsen Nav</p>
-    """.trimIndent()
+    """.trimIndent().prependIndent("        ")
     val hjemmelParagraphs = hjemmel.mapIndexed { index, text ->
         val margin = if (index == 0) "32px 0 0" else "8px 0 0"
         """        <p style="margin: $margin; font-size: 14px; line-height: 1.4;">$text</p>"""
@@ -86,5 +100,5 @@ private fun startOppfolgingsplanEmailHtml(
         </table>
     """.trimIndent()
 
-    return (listOf(content) + hjemmelParagraphs + closing).joinToString(separator = "\n")
+    return (listOf(header) + introductionParagraphs + instructions + hjemmelParagraphs + closing).joinToString(separator = "\n")
 }

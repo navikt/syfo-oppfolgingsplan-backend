@@ -26,7 +26,7 @@ private const val BRUKERVARSEL_CREATE = "BrukervarselCreate"
 private const val LEDERVARSEL_CREATE = "LedervarselCreate"
 private const val LEDERVARSEL_INACTIVATE = "LedervarselInactivate"
 private const val ARBEIDSGIVERVARSEL_CREATE = "ArbeidsgivervarselCreate"
-private const val ARBEIDSGIVERVARSEL_INACTIVATE = "ArbeidsgivervarselInactivate"
+private const val ARBEIDSGIVEROPPGAVE_UPDATE = "ArbeidsgiveroppgaveUpdate"
 const val OPPFOLGINGSPLAN_CREATED_BUDSTIKKA_TEXT = "Din arbeidsgiver har laget en oppfølgingsplan for deg"
 const val EVALUERINGS_PAAMINNELSE_TEXT = "Oppdater oppfølgingsplan"
 const val OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_BUDSTIKKA_TEXT = "Start oppfølgingsplan"
@@ -150,7 +150,6 @@ class BudstikkaProducer(
         eventId: UUID,
         narmestelederId: UUID,
     ): Unit = withContext(Dispatchers.IO) {
-        // An oppgave stays open until the leder answers, so it is closed with publishForesporselOmPlanInactivation.
         val dispatch = startOppfolgingsplanDispatch(
             reference = foresporselUuid,
             sykmeldtFnr = sykmeldtFnr,
@@ -187,19 +186,19 @@ class BudstikkaProducer(
         publish(dispatch, LEDERVARSEL_CREATE, eventId)
     }
 
-    override suspend fun publishForesporselOmPlanInactivation(
+    override suspend fun publishForesporselOmPlanCompletion(
         foresporselUuid: UUID,
         orgnummer: String,
         eventId: UUID,
     ): Unit = withContext(Dispatchers.IO) {
-        val dispatch = Budstikka.arbeidsgivervarselInactivate(
+        val dispatch = Budstikka.arbeidsgiveroppgaveComplete(
             eventId = EventId(eventId),
             reference = foresporselUuid.toString(),
             orgnummer = Orgnummer(orgnummer),
             sakstype = Arbeidsgiversak.Type.OPPFOLGINGSPLAN,
         )
 
-        publish(dispatch, ARBEIDSGIVERVARSEL_INACTIVATE, eventId)
+        publish(dispatch, ARBEIDSGIVEROPPGAVE_UPDATE, eventId)
     }
 
     override suspend fun publishForesporselOmPlanInactivationToDineSykmeldte(

@@ -132,7 +132,7 @@ class ForesporselOmPlanOutboxIntegrationTest :
             val dedupKey = foresporsel.uuid.toString()
             coVerifyOrder {
                 publisher.publishForesporselOmPlan(foresporsel.uuid, sykmeldtFnr, organisasjonsnummer, any(), narmestelederId)
-                publisher.publishForesporselOmPlanInactivation(
+                publisher.publishForesporselOmPlanCompletion(
                     foresporsel.uuid,
                     organisasjonsnummer,
                     closingEventId(OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_MIN_SIDE_ARBEIDSGIVER_INACTIVATION, dedupKey),
@@ -146,7 +146,7 @@ class ForesporselOmPlanOutboxIntegrationTest :
                     closingEventId(OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_DINE_SYKMELDTE_INACTIVATION, dedupKey),
                 )
             }
-            coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivation(foresporsel.uuid, organisasjonsnummer, any()) }
+            coVerify(exactly = 1) { publisher.publishForesporselOmPlanCompletion(foresporsel.uuid, organisasjonsnummer, any()) }
             coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivationToDineSykmeldte(foresporsel.uuid, sykmeldtFnr, any()) }
         }
 
@@ -158,7 +158,7 @@ class ForesporselOmPlanOutboxIntegrationTest :
             val clock = clockAtClosingsDue(foresporsel.uuid)
 
             closingWorker(publisher, clock).runOnce().deferred shouldBe 2
-            coVerify(exactly = 0) { publisher.publishForesporselOmPlanInactivation(any(), any(), any()) }
+            coVerify(exactly = 0) { publisher.publishForesporselOmPlanCompletion(any(), any(), any()) }
             // The leder is gone at delivery, so only the Dine sykmeldte varsel is sent. A cancelled creation may
             // still have reached Kafka if its SENT status was lost, so it is closed too.
             coEvery { narmestelederClient.findActiveNarmesteleder(sykmeldtFnr, organisasjonsnummer) } returns null
@@ -169,7 +169,7 @@ class ForesporselOmPlanOutboxIntegrationTest :
             closingWorker(publisher, clock).runOnce().sent shouldBe 2
 
             coVerify(exactly = 1) { publisher.publishForesporselOmPlanToDineSykmeldte(foresporsel.uuid, sykmeldtFnr, organisasjonsnummer, any()) }
-            coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivation(foresporsel.uuid, organisasjonsnummer, any()) }
+            coVerify(exactly = 1) { publisher.publishForesporselOmPlanCompletion(foresporsel.uuid, organisasjonsnummer, any()) }
             coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivationToDineSykmeldte(foresporsel.uuid, sykmeldtFnr, any()) }
         }
 
@@ -186,7 +186,7 @@ class ForesporselOmPlanOutboxIntegrationTest :
             finalizePlan()
 
             closingWorker(publisher, clockAtClosingsDue(foresporsel.uuid)).runOnce().sent shouldBe 2
-            coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivation(foresporsel.uuid, organisasjonsnummer, any()) }
+            coVerify(exactly = 1) { publisher.publishForesporselOmPlanCompletion(foresporsel.uuid, organisasjonsnummer, any()) }
             coVerify(exactly = 1) { publisher.publishForesporselOmPlanInactivationToDineSykmeldte(foresporsel.uuid, sykmeldtFnr, any()) }
         }
 

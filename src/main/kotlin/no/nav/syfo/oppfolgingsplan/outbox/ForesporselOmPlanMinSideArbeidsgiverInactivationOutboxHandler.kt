@@ -7,7 +7,7 @@ import no.nav.syfo.application.outbox.domain.OutboxMessage
 import no.nav.syfo.varsel.budstikka.infrastructure.BudstikkaPublisher
 import java.time.Instant
 
-/** Closes the oppgave on Min side – arbeidsgiver when the nærmeste leder has answered the forespørsel. */
+/** Both a finalized plan and a registered unntak complete the oppgave on Min side – arbeidsgiver. */
 class ForesporselOmPlanMinSideArbeidsgiverInactivationOutboxHandler(
     private val database: DatabaseInterface,
     private val publisher: BudstikkaPublisher,
@@ -22,7 +22,7 @@ class ForesporselOmPlanMinSideArbeidsgiverInactivationOutboxHandler(
         creationType = OppfolgingsplanOutboxMessageType.FORESPORSEL_OM_PLAN_MIN_SIDE_ARBEIDSGIVER,
         now = now,
     ) { foresporselOmPlan ->
-        publisher.publishForesporselOmPlanInactivation(
+        publisher.publishForesporselOmPlanCompletion(
             foresporselUuid = foresporselOmPlan.uuid,
             orgnummer = foresporselOmPlan.organisasjonsnummer,
             eventId = message.uuid,

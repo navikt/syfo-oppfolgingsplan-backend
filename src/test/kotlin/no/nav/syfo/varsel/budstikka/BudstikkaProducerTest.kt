@@ -468,8 +468,8 @@ class BudstikkaProducerTest :
                 }
             }
 
-            it("closes the Min side – arbeidsgiver oppgave with the reference, orgnummer and sakstype of the creation") {
-                val expectedDispatch = Budstikka.arbeidsgivervarselInactivate(
+            it("marks the Min side – arbeidsgiver oppgave as completed with the reference, orgnummer and sakstype of the creation") {
+                val expectedDispatch = Budstikka.arbeidsgiveroppgaveComplete(
                     eventId = EventId(eventId),
                     reference = foresporselUuid.toString(),
                     orgnummer = Orgnummer(orgnummer),
@@ -477,7 +477,7 @@ class BudstikkaProducerTest :
                 )
 
                 assertDispatchIsSent(expectedDispatch) {
-                    producer.publishForesporselOmPlanInactivation(
+                    producer.publishForesporselOmPlanCompletion(
                         foresporselUuid = foresporselUuid,
                         orgnummer = orgnummer,
                         eventId = eventId,
@@ -504,7 +504,15 @@ class BudstikkaProducerTest :
             it("uses the approved email content for a forespørsel om plan") {
                 val approvedForesporselContent = listOf(
                     "Husk å lage oppfølgingsplan",
-                    "Du har en ansatt som er sykmeldt som har bedt om at det lages en oppfølgingsplan.",
+                    "Hei,",
+                    "Du har en ansatt som er sykmeldt, og som vil ha en oppfølgingsplan.",
+                    "Du trenger ikke ha alle svarene klare. Avtal en prat hvor dere sammen finner ut om noen arbeidsoppgaver er mulig å gjøre i sykmeldingsperioden.",
+                    "Slik gjør du det:",
+                    "Logg inn på Min side – arbeidsgiver hos Nav.",
+                    "🔔 Klikk på bjella. Der finner du oppgaven om å lage oppfølgingsplanen.",
+                    "Har du spørsmål? Ring oss på 55 55 33 36.",
+                    "Du kan ikke svare på denne meldingen.",
+                    "Vennlig hilsen Nav",
                     "Hjemmel: arbeidsmiljøloven § 4-6 (tilretteleggingsplikt), § 2-3 (medvirkningsplikt) og " +
                         "folketrygdloven § 8-7a (oppfølgingsplan).",
                     "Gjelder ikke alle sykefravær. Hvis den ansatte er tilbake innen kort tid eller det på annet vis er " +
@@ -515,6 +523,8 @@ class BudstikkaProducerTest :
                     FORESPORSEL_OM_PLAN_EMAIL_HTML shouldContain it
                 }
                 FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "fristen for å lage en oppfølgingsplan nærmer seg"
+                FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "Jo tidligere dere gjør dette"
+                FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "evt. meld fra"
                 FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "https://"
                 FORESPORSEL_OM_PLAN_EMAIL_HTML shouldNotContain "http://"
                 OPPRETT_OPPFOLGINGSPLAN_PAAMINNELSE_EMAIL_HTML shouldNotContain "Hjemmel:"

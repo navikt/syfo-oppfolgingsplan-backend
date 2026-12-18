@@ -53,7 +53,7 @@ interface BudstikkaPublisher {
         eventId: UUID,
     )
 
-    suspend fun publishForesporselOmPlanInactivation(
+    suspend fun publishForesporselOmPlanCompletion(
         foresporselUuid: UUID,
         orgnummer: String,
         eventId: UUID,
