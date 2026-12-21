@@ -28,7 +28,7 @@ shadow = "9.6.1"
 testcontainers = "1.21.4"
 tools-jackson = "3.3.1"
 valkey = "5.5.0"
-wiremock = "3.13.2"
+wiremock = "3.13.3"
 
 [libraries]
 budstikka-kontrakt = { module = "no.nav.syfo:budstikka-kontrakt", version.ref = "budstikka-kontrakt" }
